@@ -43,8 +43,15 @@ import { creaLavoroExport } from "../motori/export/esporta";
  * chiamarla **al momento dell'uso**: l'effetto continua a dipendere dal solo
  * id, e chi viene chiamato è sempre l'ultimo.
  *
+ * **La conferma non è più un booleano.** Da 6.3N `chiedi` riceve la conferma
+ * **esatta** — `{ impronta }` — della verifica che chi guarda ha letto, e la
+ * trasporta fino al motore senza interpretarla. `ignoraAvvisi = true`
+ * autorizzava qualunque avviso presente al secondo giro, compreso uno nato dopo
+ * il clic; l'impronta vale per quella verifica e per nessun'altra. Questo hook
+ * non decide se sia valida: la porta, e a giudicarla è il controllo pre-volo.
+ *
  * @param {object} opzioni
- * @param {(ctx: {cosa: string, ignoraAvvisi: boolean, lavoro: object,
+ * @param {(ctx: {cosa: string, conferma: object|null, lavoro: object,
  *   onAvanzamento: Function}) => Promise<object>} opzioni.esegui
  *   Fa la cattura e restituisce l'esito. Iniettato: così i test verificano il
  *   coordinamento senza html2canvas.
@@ -98,7 +105,7 @@ function descriviProntezza(esito) {
 }
 
 export function useLavoroExport({ esegui, attendiDisegno = attendiUnFrame, attendiPronto }) {
-  /** `null` | `{ id, cosa, ignoraAvvisi, fase: "monta"|"cattura" }` */
+  /** `null` | `{ id, cosa, conferma, fase: "monta"|"cattura" }` */
   const [richiesta, setRichiesta] = useState(null);
   const [avanzamento, setAvanzamento] = useState(null);
   const [daConfermare, setDaConfermare] = useState(null);
@@ -132,13 +139,21 @@ export function useLavoroExport({ esegui, attendiDisegno = attendiUnFrame, atten
     attendiProntoRif.current = attendiPronto;
   });
 
-  /** Chiede un'esportazione. Ogni chiamata è una richiesta nuova, con un id nuovo. */
-  const chiedi = useCallback((cosa, ignoraAvvisi = false) => {
+  /**
+   * Chiede un'esportazione. Ogni chiamata è una richiesta nuova, con un id nuovo.
+   *
+   * `conferma` è `null` per un tentativo normale — «Esporta», «Riprova» — e
+   * `{ impronta }` solo quando arriva da «Esporta comunque». Non c'è nessun
+   * valore predefinito che superi gli avvisi: il difetto che questo contratto
+   * chiude è proprio un secondo giro che li supera senza che nessuno li abbia
+   * riletti.
+   */
+  const chiedi = useCallback((cosa, conferma = null) => {
     setDaConfermare(null);
     contatore.current += 1;
     const id = contatore.current;
     corrente.current = { id, lavoro: creaLavoroExport() };
-    setRichiesta({ id, cosa, ignoraAvvisi, fase: "monta" });
+    setRichiesta({ id, cosa, conferma: conferma || null, fase: "monta" });
   }, []);
 
   /** Annulla la richiesta viva, in qualunque fase si trovi. */
@@ -152,7 +167,7 @@ export function useLavoroExport({ esegui, attendiDisegno = attendiUnFrame, atten
     const proprio = corrente.current;
     // Il lavoro deve essere quello di questa richiesta, non di un'altra.
     if (!proprio || proprio.id !== id) return undefined;
-    const { cosa, ignoraAvvisi } = richiesta;
+    const { cosa, conferma } = richiesta;
     let vivo = true;
 
     /** Vero se questa richiesta è stata annullata o sostituita. */
@@ -210,7 +225,7 @@ export function useLavoroExport({ esegui, attendiDisegno = attendiUnFrame, atten
 
         const esito = await eseguiRif.current({
           cosa,
-          ignoraAvvisi,
+          conferma,
           lavoro: proprio.lavoro,
           onAvanzamento: setAvanzamento,
         });

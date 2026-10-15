@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import Anteprima from "./Anteprima";
+import Anteprima, { FuoriSchermo } from "./Anteprima";
 import PostTour from "../template/rubriche/tour/PostTour";
 import StoryTour from "../template/rubriche/tour/StoryTour";
 import { AmbitoProblemi, FornitoreProblemi } from "../template/primitivi";
@@ -39,6 +39,18 @@ import {
  * implementazioni della stessa regola finirebbero per dire cose diverse sulla
  * stessa bozza.
  *
+ * ## Le copie fotografate, quando servono
+ *
+ * Da 6.3N questo componente può montare, **dentro gli stessi fornitori**, le
+ * copie fuori schermo che l'esportazione fotografa: stesse prop, stessi
+ * template, ambito `cattura` invece di `vista`. Così le due istanze non si
+ * sovrascrivono le segnalazioni, e il cancello di prontezza legge quelle della
+ * copia che sta per essere catturata.
+ *
+ * Il fornitore resta uno per formato ed è **lo stesso**: separarli
+ * significherebbe che chi decide se fotografare legge un registro diverso da
+ * quello in cui la grafica fotografata scrive.
+ *
  * ## Nessun pulsante di export
  *
  * Questo capitolo collega l'anteprima, non l'esportazione: qui non si
@@ -66,10 +78,27 @@ const ETICHETTA = Object.freeze({ post: "Post 1080×1350", story: "Story 1080×1
  * @param {object} props.contenuto  la bozza aperta, dall'hook
  * @param {{cover?: string|null, story?: string|null}} props.sorgenti
  *   le URL temporanee dell'archivio, già risolte
+ * @param {object} [props.registro]
+ *   Il registro per formato, quando chi monta deve leggerlo in modo sincrono —
+ *   è il caso dell'esportazione. Omesso, se ne crea uno proprio.
+ * @param {(formato: string, foto: object|null) => void} [props.onEvidenza]
+ *   Deposita l'esito osservato del caricamento fotografico, per chi deve
+ *   decidere se si può fotografare.
+ * @param {(formato: string) => (el: Element|null) => void} [props.nodiCattura]
+ *   Registrar dei nodi fuori schermo. Assente, non se ne monta nessuno.
+ * @param {string[]} [props.formatiDaCatturare]
  */
-export default function AnteprimaBozzaTour({ contenuto, sorgenti }) {
+export default function AnteprimaBozzaTour({
+  contenuto,
+  sorgenti,
+  registro: registroDiFuori,
+  onEvidenza,
+  nodiCattura,
+  formatiDaCatturare = [],
+}) {
   const { problemi, raccoglitori } = useRaccoglitori(FORMATI);
-  const registro = useRegistroFormati(FORMATI);
+  const registroProprio = useRegistroFormati(FORMATI);
+  const registro = registroDiFuori || registroProprio;
 
   const cover = sorgenti?.cover || null;
   const story = sorgenti?.story || null;
@@ -124,6 +153,16 @@ export default function AnteprimaBozzaTour({ contenuto, sorgenti }) {
     );
     setRegistroPronto((p) => (p === pronto ? p : pronto));
   }, [registro, problemi]);
+
+  /*
+   * L'evidenza osservata viene depositata fuori, dove serve a decidere.
+   * Non è uno stato in più: è la stessa che il pannello già usa, resa
+   * leggibile da chi deve dimostrare che la fotografia è caricata.
+   */
+  useEffect(() => {
+    if (!onEvidenza) return;
+    for (const f of FORMATI) onEvidenza(f, esitoFoto(f));
+  }, [onEvidenza, esitoFoto]);
 
   const rapporto = useMemo(
     () =>
@@ -193,6 +232,18 @@ export default function AnteprimaBozzaTour({ contenuto, sorgenti }) {
                     {quale === "post" ? <PostTour {...propPost} /> : <StoryTour {...propStory} />}
                   </Anteprima>
                 </AmbitoProblemi>
+                {/*
+                  La copia che verrà fotografata: stesso componente, stesse
+                  prop, misura reale, ambito separato. Si monta solo quando un
+                  gesto di export la richiede — due tele piene costano.
+                */}
+                {nodiCattura && formatiDaCatturare.includes(quale) && (
+                  <AmbitoProblemi nome="cattura">
+                    <FuoriSchermo formato={quale} riferimento={nodiCattura(quale)}>
+                      {quale === "post" ? <PostTour {...propPost} /> : <StoryTour {...propStory} />}
+                    </FuoriSchermo>
+                  </AmbitoProblemi>
+                )}
                 <PannelloPreflight rapporto={[{ quale, esito }]} />
               </div>
             </FornitoreProblemi>

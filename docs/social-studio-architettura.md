@@ -2961,3 +2961,449 @@ prima, campi estranei compresi.
   è 1800×832: con il controllo di risoluzione corretto (§19.13) non regge né il
   Post né la Story, ed è quello che il pannello dice. È una constatazione, non
   una soglia da abbassare.
+
+## 20. L'export TOUR, ancora diagnostico
+
+La 6.3N porta TOUR da «si vede» a «si esporta»: tre gesti reali — Post, Story,
+pacchetto — che producono PNG a misura piena e uno ZIP scaricabile. Resta
+**diagnostico**: si raggiunge solo dal banco, e la rubrica non compare nello
+Studio ordinario. Questa sezione dice che cosa è stato costruito, perché in
+quella forma, e che cosa esplicitamente non è ancora vero.
+
+### 20.1 I due template registrati, e la rubrica che resta pianificata
+
+`design/registro-template.js` dichiara adesso cinque combinazioni invece di tre:
+
+```js
+{ categoria: "eventi", formato: "post",      variante: "standard" }
+{ categoria: "eventi", formato: "story",     variante: "standard" }
+{ categoria: "eventi", formato: "carosello", variante: "standard" }
+{ categoria: "tour",   formato: "post",      variante: "standard" }
+{ categoria: "tour",   formato: "story",     variante: "standard" }
+```
+
+`tour/carosello` non c'è, e non è una dimenticanza: il carosello TOUR non è
+stato disegnato, e registrarlo significherebbe promettere una grafica che
+nessuno ha approvato. `templateDisponibile("tour", "carosello", "standard")`
+resta falso, e il pre-flight lo blocca con `template-non-implementato`.
+
+**Registrare un template non abilita una rubrica.** I due registri restano
+separati e servono entrambi (§16.3.1): `design/registro-template.js` è puro e lo
+legge il pre-flight, `app/registro-editor.js` importa componenti React e dice
+quale schermata si apre. `EDITOR` continua a contenere **solo** `eventi`, quindi
+
+```js
+editorDisponibile("tour") === false     // manca il lato editor
+editorPerRubrica("tour")  === null
+statoRubrica("tour")      === "pianificata"
+```
+
+e lo Studio non offre TOUR fra le rubriche selezionabili. L'export TOUR esiste,
+funziona, ed è raggiungibile **soltanto** dal banco diagnostico. Dichiarare
+TOUR «disponibile» adesso significherebbe aprire una schermata prima che il
+flusso editoriale — libreria, revisione, pubblicazione — sia stato deciso.
+
+### 20.2 Il motore è condiviso, e non ha imparato nulla su TOUR
+
+`motori/export/esporta.js` continua a non conoscere le rubriche: non importa
+`preflight-tour`, non nomina `PostTour` o `StoryTour`, non contiene
+`categoria === "tour"`. Una prova legge il modulo, ne toglie i commenti e lo
+verifica, perché la prosa può nominare TOUR per spiegare che il motore non lo
+conosce e questo non è un ramo.
+
+Il modo in cui TOUR entra nel motore è l'**iniezione**: `esporta` e
+`esportaPacchetto` accettano un parametro `controllo`, una funzione che riceve
+`{ contenuto, vociMedia, problemi, formati, conferma }` e risponde con un esito
+normalizzato. EVENTI passa i propri adattatori — `controlloPreflightEventi` e
+`controlloPacchettoEventi`, che sono anche i valori predefiniti, così nessuna
+chiamata esistente è cambiata — e TOUR passa il proprio, costruito da
+`creaControlloTour` in `app/ExportTour.jsx`.
+
+La risposta del controllo viene **normalizzata fail-closed** da
+`normalizzaControllo`: qualunque forma inattesa — un `undefined`, un oggetto
+senza `puoiCatturare`, un booleano al posto di un elenco, un'eccezione durante
+l'esecuzione — produce `null`, e il motore risponde `bloccato` con un campo
+`malformato` che dice che cosa è arrivato al posto di un esito. Un controllo che
+non risponde non acconsente. È il ramo che `PannelloEsito` mostra dicendo «Il
+controllo pre-volo non ha risposto», e che invita a segnalare un difetto del
+programma invece di far sospettare la scheda.
+
+### 20.3 La conferma è un'impronta, non un booleano
+
+Fino alla 6.3M il secondo giro di un'esportazione passava `ignoraAvvisi: true`,
+e quel `true` autorizzava **qualunque** avviso fosse presente in quel momento.
+Fra la lettura e il clic l'utente poteva cambiare la fotografia, il ritaglio o
+la caption: gli avvisi diventavano altri, e venivano superati lo stesso da un
+consenso dato per avvisi diversi.
+
+Adesso la conferma porta l'**impronta** della verifica che l'utente ha
+effettivamente letto, e vale solo se l'impronta ricalcolata al secondo giro
+coincide:
+
+```js
+confermaValida = Boolean(impronta) && conferma?.impronta === impronta
+puoiCatturare  = errori.length === 0 && (avvisi.length === 0 || confermaValida)
+```
+
+L'impronta generica (`improntaGenerica`) è costruita sui rami del contenuto che
+cambiano ciò che si vede — `categoria`, `formato`, `variante`, `titolo`,
+`editoriale`, `fattuali`, `media`, `mappa`, `visual` — più le voci media, le
+segnalazioni del renderer, i formati e gli esiti. Ne restano fuori `versioni` e
+`modificato`, che cambiano a ogni salvataggio: includerli renderebbe l'impronta
+diversa dopo ogni scrittura, cioè una conferma valida per un istante solo.
+
+TOUR **non** ne costruisce una seconda: `preflightTour` produce già un'impronta
+legata al contenuto e alle evidenze del renderer, e `creaControlloTour` la
+riusa. Due impronte sulla stessa verifica sarebbero due verità, e una delle due
+sarebbe meno precisa.
+
+Per il pacchetto l'impronta è la **composizione** delle due:
+`JSON.stringify(["pacchetto-tour", [["post", …], ["story", …]]])`. Ne discende
+la proprietà che serviva: una conferma del solo Post non autorizza il
+pacchetto, e una conferma del pacchetto non autorizza la Story da sola. Se anche
+una sola impronta manca — il pre-flight ha rifiutato la rubrica o il formato —
+la composizione è `null`, e `null` non autorizza nessuna conferma.
+
+«Riprova» e «Esporta comunque» restano due gesti distinti con due callback
+distinte: il primo riparte **senza** conferma, il secondo con l'impronta letta.
+Un pulsante che dice «Riprova» non può autorizzare in silenzio ciò che
+«Esporta comunque» autorizza esplicitamente.
+
+### 20.4 Si fotografa la copia a misura piena, non l'anteprima
+
+`AnteprimaBozzaTour` monta, per ogni formato, **due** istanze dello stesso
+template con le stesse prop: quella visibile dentro `Anteprima`, scalata per
+stare nel pannello, e — solo quando un gesto di export la richiede — una copia
+dentro `FuoriSchermo`, a 1080×1350 o 1080×1920. Due tele piene costano, quindi
+si montano soltanto i formati che il gesto chiede.
+
+Le due copie condividono il registro del proprio formato e si distinguono per il
+prefisso della chiave: `vista/…` e `cattura/…`, grazie a `AmbitoProblemi`. Senza
+quella separazione la seconda istanza sovrascriverebbe le segnalazioni della
+prima, e il pannello mostrerebbe i problemi di una grafica parlando dell'altra.
+
+`ExportTour` legge **sempre** l'ambito `cattura`: il pre-flight deve giudicare
+la copia che html2canvas riceverà, non quella scalata. È lo stesso motivo per
+cui la risoluzione si misura come `tela.larghezza / scala` (§19.13): quel che
+conta è la risoluzione **effettiva**, non la misura dell'elemento sullo schermo.
+
+Il rendering è identico fra preview ed export perché è **lo stesso componente
+con le stesse prop**, non una seconda implementazione «da stampa». Non esiste un
+percorso di codice che disegni per l'export qualcosa che l'anteprima non mostri.
+
+### 20.5 La prontezza non si autorizza per omissione
+
+Prima di catturare, `creaAttendiPronto` pretende sei condizioni osservabili, e
+nessuna è «aspetta un po'»:
+
+1. ogni grafica richiesta ha un nodo nel DOM, a misura reale;
+2. il registro di ogni formato ha depositato lettore e contatore;
+3. nessuna misura tipografica è in sospeso;
+4. c'è un'evidenza fotografica, e riguarda **questa** fotografia;
+5. la fotografia è caricata, non «in corso» né «fallita»;
+6. due letture consecutive del registro coincidono.
+
+Solo `{ pronto: true }` è un via libera; qualunque altra risposta — nodo
+mancante, registro muto, misure pendenti, registro ancora in movimento dopo
+sessanta frame — produce `nonPronto`, e non viene prodotto nessun file. Un PNG
+di cui non sappiamo che cosa contenga è peggio di un PNG mancante.
+
+Il conteggio delle misure in sospeso **non** è filtrato per ambito: è per
+fornitore, cioè per formato. È una scelta consapevole, ed è anche il motivo per
+cui una copia appena montata blocca il cancello finché le sue immagini non
+hanno risposto.
+
+### 20.6 Il pacchetto TOUR: due grafiche, e la caption solo se c'è
+
+`app/pacchetto-tour.js` è un contratto separato da quello di EVENTI, non una
+sua variante:
+
+```
+post-1080x1350.png
+story-1080x1920.png
+caption.txt        ← solo se la caption ha del testo
+```
+
+Due voci contro le quindici di EVENTI: nessuna Story a schermate, nessuna slide
+di carosello. Il Post porta lo stesso nome in tutte e due le rubriche, ed è
+giusto — è la stessa misura e lo stesso posto nello ZIP.
+
+La caption entra **solo se c'è davvero**: assente, vuota o di soli spazi non
+produce nessun `caption.txt`. Quando c'è, il testo esce così com'è: non si
+ritaglia quello che si allega. Il nome dello ZIP si compone dal titolo
+normalizzato più `-tour.zip`, con ripiego `tour-tour.zip` quando la bozza non ha
+ancora un titolo; è deterministico e non contiene id di archivio, timestamp o
+percorsi locali.
+
+### 20.7 Il GPX non entra mai nel pacchetto
+
+Nessuna voce del contratto TOUR è un GPX, e nessuna lo nomina — né `gpx`, né
+`xml`, né `traccia`, né `waypoint`, né `geometria`. Ma la promessa non si affida
+all'elenco: si affida al guardiano. `vietaAssetSensibili` fa fallire
+l'esportazione davanti a qualunque cosa non sia un PNG o `caption.txt`, ed è il
+motivo per cui il pacchetto ci passa comunque oggi e continuerà a passarci
+quando qualcuno aggiungerà una riga.
+
+Il divieto vale **comunque sia impostata `conservaGpx`**: la politica decide
+che cosa succede al file nell'archivio dopo l'export, non che cosa entra nello
+ZIP. Le due cose non si toccano.
+
+### 20.8 `conservaGpx`: quando si applica, e in quale ordine
+
+`conservaGpx` è una proprietà della bozza. Quando è `false`, il GPX serviva a
+produrre le grafiche e non deve sopravvivere loro.
+
+**Si applica in un momento solo: dopo un pacchetto completato**, a ZIP prodotto
+e scaricato. Non dopo un Post singolo, non dopo una Story singola, non dopo un
+export bloccato, annullato o fallito, non dopo avvisi non confermati. Un PNG
+singolo è un passaggio intermedio del lavoro; il pacchetto è la consegna.
+
+Per questo la politica vive in `EditorTour`, che possiede la bozza, e non nel
+motore generico, che di GPX e di bozze non sa nulla. `ExportTour` si limita ad
+annunciare il pacchetto riuscito una volta sola, con una guardia sull'ultimo
+archivio annunciato.
+
+L'ordine di `applicaConservaGpx` è il contratto:
+
+1. **guardie** — nessuna bozza, `conservaGpx` acceso, nessun GPX, modifiche non
+   salvate, operazione in conflitto: ciascuno ha un codice proprio e nessuno è
+   un fallimento dell'export;
+2. **il riferimento esce dal contenuto** (`rimuoviGpx`);
+3. **si persiste** (`salva`), con le regole di sempre;
+4. **e solo adesso il binario** (`archivio.eliminaBlob`).
+
+La volontà di eliminare dev'essere sul disco **prima** che il file sparisca.
+Invertire i due passi produrrebbe il danno peggiore possibile: un record che
+punta a un blob che non esiste più, cioè una bozza che dichiara un percorso che
+nessuno può più leggere. Perdere il file dopo aver persistito la rimozione è un
+inconveniente; perderlo prima è una corruzione.
+
+Per la stessa ragione, con **modifiche non salvate** la pulizia si rifiuta
+(`modifiche-non-salvate`): salvare lì dentro significherebbe persistere di
+nascosto modifiche che nessuno ha chiesto di persistere. Con la bozza sporca e
+`conservaGpx: false`, il pacchetto stesso si blocca prima di catturare, e lo
+dice.
+
+### 20.9 I fallimenti parziali della pulizia non falsificano l'export
+
+L'export è già riuscito quando la pulizia comincia. Un problema qui **non** lo
+trasforma in un fallimento: lo ZIP è stato prodotto e scaricato, e dirlo
+altrimenti sarebbe falso. Si dichiara invece, separatamente, che cosa è successo
+al GPX:
+
+| codice | che cosa è vero |
+|---|---|
+| `gpx-conservato` | `conservaGpx` è acceso: il file resta, ed è quel che si è chiesto |
+| `nessun-gpx` | non c'era niente da pulire: un gesto senza oggetto, non un errore |
+| `gpx-pulito` | riferimento rimosso e persistito, binario cancellato |
+| `gpx-pulizia-non-persistita` | il salvataggio non è stato confermato: **il binario resta dov'è** |
+| `gpx-orfano-rimasto` | rimozione persistita, ma `eliminaBlob` ha fallito: nel contenuto non c'è più riferimento, nell'archivio c'è ancora un blob |
+| `modifiche-non-salvate` / `operazione-in-conflitto` | la pulizia non è stata nemmeno tentata |
+
+`gpx-orfano-rimasto` è lo stato scomodo, e proprio per questo viene **detto**:
+un blob senza riferimenti non danneggia nessuna bozza, ma occupa spazio e
+nessuno lo saprebbe se non lo si dichiarasse.
+
+La cronologia resta intatta in tutti i casi. Una revisione anteriore alla
+rimozione porta ancora il riferimento al GPX; ripristinarla riporta il
+riferimento ma non il file, e il pannello lo dice con `gpx-blob-assente` — «il
+riferimento c'è, la traccia no». Non si inventa un file che è stato cancellato
+su richiesta.
+
+### 20.10 Rischi residui, dichiarati
+
+- **TOUR non è disponibile.** L'export si raggiunge solo dal banco diagnostico.
+  Finché `EDITOR` non contiene `tour`, `statoRubrica("tour")` resta
+  `"pianificata"` e lo Studio non la offre. Non è un lavoro finito a metà: è un
+  lato del flusso che deve ancora essere deciso.
+- **`tour/carosello` non esiste.** Chiederlo produce `template-non-implementato`.
+- **La fotografia diagnostica del repository non basta.** `4x4-guado-1800.webp`
+  è 1800×832 e non regge né il Post né la Story. Resta una constatazione, non
+  una soglia da abbassare.
+- **`gpx-orfano-rimasto` non ha una riconciliazione automatica.** Non esiste
+  oggi un gesto che ripassi l'archivio a cercare blob senza riferimenti. Lo
+  stato si dichiara, non si ripara da solo.
+- **Le due copie non possono divergere nelle prove.** In jsdom nessuna
+  tipografia viene misurata, quindi l'anteprima scalata e la copia a misura
+  piena producono sempre le stesse segnalazioni; e `misureInSospeso`, che non è
+  filtrato per ambito, blocca il cancello prima che l'ambito conti. La scelta
+  dell'ambito è perciò fissata da una prova sulla sorgente di `ExportTour`, e la
+  divergenza vera si osserva solo in browser.
+- **La cattura non è provata da html2canvas nei test.** Le prove misurano quel
+  che html2canvas **riceverebbe** — quale nodo, di che misura, sotto quale
+  trasformazione — non quel che produce. Il PNG vero si guarda in browser, ed è
+  il motivo per cui la verifica manuale a dimensione piena resta obbligatoria.
+- **Il pacchetto EVENTI non è stato toccato.** `app/pacchetto.js` è rimasto dov'era;
+  l'unico cambiamento in EVENTI è la forma della conferma, che passa da booleano
+  a impronta e che le sue prove coprono.
+
+### 20.11 Correzione 6.3N.1 — chiudere il ciclo
+
+La revisione della 6.3N ha trovato cinque punti in cui il ciclo restava aperto.
+Qui sta che cosa è cambiato, e perché ciascuna correzione è dove è.
+
+**La caption si può scrivere.** Il pacchetto leggeva `editoriale.caption.testo`
+ma nessun campo lo riempiva: `caption.txt` era raggiungibile solo dai test. Ora
+l'editor ha un controllo dedicato, e scrive **un attributo solo**:
+
+```js
+export function captionAggiornata(caption, testo) {
+  const base = caption && typeof caption === "object" && !Array.isArray(caption) ? caption : {};
+  return { ...base, testo };
+}
+```
+
+Sostituire l'oggetto con `{ testo }` sembrerebbe funzionare, perché lo schema
+rimette i valori predefiniti in lettura: la perdita di `lunghezza` e
+`paragrafiBloccati` si vedrebbe solo su una bozza che aveva scelte diverse da
+quelle, cioè tardi e su lavoro vero. La funzione sta fuori dal componente per
+poterla interrogare proprio con quelle scelte.
+
+**L'interblocco vale nei due sensi.** `EditorTour` montava `ExportTour` senza
+`disabilitato`, benché la prop esistesse: durante un salvataggio, un'apertura,
+un ripristino, un'eliminazione o un gesto sul GPX i tre pulsanti di export
+restavano accesi. Adesso `ExportTour` riceve `disabilitato={operazioneSullaBozza}`,
+e la decisione è una funzione pura, `ostacoloDiEsportazione`, che il comando
+consulta prima di montare qualunque cosa.
+
+Nell'altro senso ogni gesto che tocca la bozza o il GPX si difende da sé e lo
+dice (`export-in-corso`), invece di affidarsi solo all'attributo `disabled`.
+Va detto che quella difesa è **profondità**, non la prima linea: React scarta
+gli eventi sinteticamente in base alle proprie prop, quindi un click su un
+controllo disabilitato non raggiunge mai il gestore, nemmeno riaccendendo
+l'attributo dal DOM. Protegge chi chiamerà quei gesti da un'altra strada.
+
+**La pulizia appartiene al pacchetto che l'ha originata.** Prima partiva da un
+effetto su `avanzamento`, cioè **dopo** che `useLavoroExport` aveva liberato
+`occupato`: fra lo ZIP scaricato e la cancellazione del binario l'interfaccia
+tornava cliccabile, e `applicaConservaGpx()` leggeva `contenutoRif.current` —
+qualunque bozza fosse aperta in quel momento. Adesso `ExportTour` **attende**
+`onPacchettoRiuscito` dentro `esegui`, quindi la richiesta è ancora viva e il
+ciclo resta occupato fino alla fine della pulizia; e la politica riceve
+l'identità — bozza, sessione, file — letta al successo dello ZIP, che
+`applicaConservaGpx` ricontrolla **anche dopo la propria attesa**. Una risposta
+tardiva non cancella il binario di un altro lavoro e non aggiorna il suo esito.
+
+**La persistenza confermata non è una sola.** `scrivi` distingue il record
+scritto e riletto (`salvata`) da quello scritto, riletto e seguito da un
+`elenca` che ha rifiutato (`errore-elenco`). Trattarli entrambi come «non
+persistito» conservava un blob ormai privo di riferimento, senza dirlo e senza
+un modo per riprovare:
+
+```js
+const PERSISTENZA_CONFERMATA = new Set([CODICI.salvata, CODICI.erroreElenco]);
+```
+
+Il secondo caso produce `gpx-pulito-elenco-indietro`: fatto tutto, è l'elenco a
+essere rimasto indietro. Tutto il resto — scrittura fallita, rilettura non
+convalidata, scrittura superata — resta incerto, e nell'incertezza il file non
+si tocca. Da lì si può **riprendere**: `riprovaPuliziaGpx` ricorda a che punto
+la pulizia si era fermata e la chiude quando l'archivio torna a rispondere,
+perché dopo un `gpx-orfano-rimasto` il riferimento non è più nel contenuto e
+nessun gesto ordinario saprebbe più quale binario cancellare.
+
+**Un gesto non si rimpicciolisce da solo.** `esegui` filtrava via gli elementi
+senza nodo: un Post la cui grafica fosse sparita fra il cancello di prontezza e
+l'esecuzione diventava una lista vuota, e il motore ci costruiva sopra un
+archivio **senza grafiche dentro**, dichiarandolo riuscito. Adesso l'elemento
+resta nella lista con `nodo` assente, e il motore risponde `incompleto`
+nominando le grafiche mancanti. Il rifiuto è generico e sta in `esporta.js`:
+guarda gli elementi ricevuti, non la categoria del contenuto.
+
+**Un annullamento tardivo non consegna niente.** Trovato durante la verifica
+browser di questa correzione, annullando a «Cattura in corso… 1/2»: lo ZIP
+usciva lo stesso. `catturaSequenza` guarda il segnale prima di ogni elemento e
+`cattura` attorno a html2canvas, ma fra l'ultimo di quei controlli e il download
+restano `canvas.toBlob`, la lettura dei byte e la costruzione dello ZIP. Il
+motore non può interrompere html2canvas — non accetta un segnale — ma può **non
+consegnare** quel che ha prodotto, ed è l'unica cosa che conta.
+
+### 20.12 Correzione 6.3N.2 — due percorsi che restavano aperti
+
+**Il pannello scavalcava il controllo.** I tre pulsanti iniziali passavano da
+`chiediSePossibile`, che interroga `primaDiEsportare`; `EsitoExport` riceveva
+invece `chiedi` nudo. Una volta aperto il pannello — e il pannello resta aperto
+quanto vuole chi legge — «Riprova» e «Esporta comunque» partivano comunque,
+anche se nel frattempo era cominciata un'operazione sulla bozza o la bozza aveva
+smesso di essere esportabile, per esempio perché il GPX andava eliminato e
+c'erano modifiche non salvate. Quella finestra non è un istante: è tutto il
+tempo che passa fra il leggere un avviso e il decidere.
+
+Adesso tutti e quattro i gesti passano dallo stesso controllo. Due proprietà
+vanno insieme e sono entrambe provate:
+
+- **la distinzione non si appiattisce** — `chiediSePossibile(cosa, conferma)`
+  ripassa la conferma di chi chiama: `null` per i pulsanti e per «Riprova»,
+  l'impronta letta solo per «Esporta comunque»;
+- **un gesto rifiutato non consuma il pannello** — `daConfermare` resta dov'è,
+  così l'avviso o l'errore che si stava leggendo non va perso e lo stesso gesto
+  si ripete quando l'ostacolo è passato.
+
+EVENTI non è toccata: i suoi pulsanti chiamano `chiediExport` direttamente e non
+hanno nessun ostacolo da scavalcare.
+
+**Il ritentativo si fidava della sola identità.** Dopo un `gpx-orfano-rimasto`
+il riferimento è uscito dal contenuto e il binario è rimasto nell'archivio; il
+sospeso ricorda quale cancellare. Ma la cronologia può rimettere quel
+riferimento nella bozza — basta ripristinare una revisione precedente alla
+pulizia — e **il ripristino non cambia la sessione**, che era l'unica cosa
+controllata. Premendo «Riprendi» si cancellava un file che la bozza aveva appena
+ripreso a citare: un record che punta al nulla, scritto da un gesto pensato per
+riparare.
+
+Adesso si **dimostra** che il file è orfano prima di toccarlo, in due luoghi
+perché sono due fatti diversi: il contenuto corrente, che è quello che si ha
+davanti, e il record persistito, che è quello che si ritrova riaprendo. Basta
+uno dei due a citarlo perché cancellare sia un danno. Se l'archivio non
+risponde non si deduce niente: `gpx-orfano-non-dimostrabile`, e il file resta —
+un binario di troppo si recupera, un record che punta a un file distrutto no.
+
+Il rifiuto `gpx-di-nuovo-riferito` **non butta via il sospeso**: tolto di nuovo
+il riferimento e persistito, la riparazione è ancora lì. La stessa prova vale
+anche nel percorso principale, dove la finestra è chiusa dal ciclo occupato: una
+regola sola è più facile da tenere vera di due.
+
+### 20.13 Correzione 6.3N.3 — la finestra fra la prova e la cancellazione
+
+`provaCheSiaOrfano` dimostra che nessuno cita più quel file, poi si attende
+`archivio.eliminaBlob`. Quell'attesa non è istantanea, e durante l'attesa
+l'hook non teneva niente: un ripristino dalla cronologia poteva rimettere lo
+stesso `idBlob` nel contenuto e un salvataggio portarlo sul disco **prima** che
+la cancellazione finisse. Riprodotto con cancelli pilotati da promesse: record
+persistito che cita `gpx-…`, binario inesistente. Il danno peggiore possibile,
+prodotto dal gesto che esiste per ripararlo.
+
+**Il blocco è sul file, non sul gesto né sulla bozza.** `cancellaSeOrfano` prende
+`cancellazioneBlobRif` e lo rilascia nel `finally`; il ripristino si rifiuta —
+con `operazione-in-conflitto`, che già esisteva e già dice «riprova fra un
+istante» — solo quando la revisione scelta rimette proprio quel file. Una
+revisione che non lo rimette passa. Non si guarda di quale bozza sia la
+revisione, perché la cosa che sta sparendo è il file: nessuno deve cominciare a
+citarlo mentre viene distrutto, chiunque sia.
+
+**Sotto il blocco ci stanno due passi, non uno.** La prima versione lo prendeva
+*fra* la prova d'orfanità e `eliminaBlob`, e restava una finestra larga una
+battuta di microtask: `provaCheSiaOrfano` ritorna `{ orfano: true }` e accoda la
+ripresa di chi l'attende, e in quella battuta un ripristino già avviato arriva a
+scrivere. Riprodotta con promesse pilotate, senza timer, agganciando la catena
+di ripristino alla stessa promessa che la prova attende: ripristino «fatto»,
+binario cancellato, record che lo cita ancora.
+
+Adesso il blocco si prende **prima** della prova e si tiene fino alla
+conclusione o al fallimento di `eliminaBlob`: dimostrare che il file è orfano e
+distruggerlo sono una cosa sola, perché fra i due non deve poter cambiare
+niente. Una guardia che vale fino a un istante prima della decisione non è una
+guardia.
+
+Tre proprietà vanno insieme, e sono tutte provate:
+
+- **il rifiuto è esplicito** — `ripristina` risponde `fallito` con
+  `operazione-in-conflitto`, e il contenuto non viene toccato;
+- **il blocco si libera comunque vada** — anche dopo una cancellazione fallita,
+  e il ritentativo resta possibile;
+- **due pulizie concorrenti cancellano una volta sola** — chi arriva secondo
+  trova il blocco preso e riceve lo stesso conflitto.
+
+La scelta editoriale già presa non cambia: una revisione ripristinata **dopo**
+una cancellazione conclusa è permessa e dichiara `gpx-blob-assente`. Qui si
+parla d'altro — di una scrittura che si infila *mentre* il file sta sparendo.

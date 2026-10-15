@@ -801,10 +801,17 @@ describe("nessun errore non è autorizzazione", () => {
  * ================================================================== */
 
 describe("il pre-flight generale resta intatto", () => {
-  it("TOUR continua a ricevere template-non-implementato", () => {
+  /**
+   * Da 6.3N i due template TOUR sono registrati, quindi il pre-flight generale
+   * non risponde più `template-non-implementato` per `standard`. Continua a
+   * rispondere così per le varianti che il piano prevede e nessuno ha
+   * costruito: è lo stesso controllo, su una combinazione che è davvero
+   * soltanto pianificata.
+   */
+  it("una variante TOUR senza renderer riceve ancora template-non-implementato", () => {
     for (const formato of ["post", "story"]) {
       const esito = preflight({
-        contenuto: { ...BOZZA, formato, variante: "standard" },
+        contenuto: { ...BOZZA, formato, variante: "editoriale" },
         vociMedia: [],
         formato,
       });
@@ -813,11 +820,17 @@ describe("il pre-flight generale resta intatto", () => {
     }
   });
 
-  it("il pre-flight specifico non registra niente e non apre nessuna scorciatoia", () => {
+  /**
+   * I template ci sono; l'editor no. È la distinzione che 6.3N introduce e che
+   * `registro-editor.js` fa rispettare senza essere stato toccato: pretende
+   * entrambi i lati, e ne ha uno solo.
+   */
+  it("il pre-flight specifico non apre nessuna scorciatoia verso lo Studio", () => {
     controlla({ formato: "post" });
     controlla({ formato: "story" });
-    expect(templateDisponibile("tour", "post", "standard")).toBe(false);
-    expect(templateDisponibile("tour", "story", "standard")).toBe(false);
+    expect(templateDisponibile("tour", "post", "standard")).toBe(true);
+    expect(templateDisponibile("tour", "story", "standard")).toBe(true);
+    // E la rubrica resta comunque chiusa nello Studio ordinario.
     expect(statoRubrica("tour")).toBe("pianificata");
   });
 

@@ -27,11 +27,24 @@ import { CATEGORIE, formatoValido, varianteValida } from "./categorie";
  * ma oggi non esiste un dispatch verso renderer distinti — il template è uno
  * solo. Registrarle significherebbe dichiarare disponibile qualcosa che non
  * c'è.
+ *
+ * **TOUR entra qui in 6.3N, e solo con quello che esiste**: `PostTour` e
+ * `StoryTour`, variante `standard`. Niente carosello — TOUR non ne ha uno — e
+ * niente `editoriale` o `griglia-dati`, che `categorie.js` approva come piano
+ * editoriale ma per cui nessuno ha scritto un renderer.
+ *
+ * Registrare i template **non** apre la rubrica. `app/registro-editor.js`
+ * pretende entrambi i lati — un editor *e* almeno un template — e l'editor
+ * TOUR non è ancora registrato: `statoRubrica("tour")` resta `pianificata`.
+ * Sono due fatti distinti e vanno tenuti distinti: «si può disegnare» non
+ * significa «si può aprire».
  */
 const IMPLEMENTATI = Object.freeze([
   Object.freeze({ categoria: "eventi", formato: "post", variante: "standard" }),
   Object.freeze({ categoria: "eventi", formato: "story", variante: "standard" }),
   Object.freeze({ categoria: "eventi", formato: "carosello", variante: "standard" }),
+  Object.freeze({ categoria: "tour", formato: "post", variante: "standard" }),
+  Object.freeze({ categoria: "tour", formato: "story", variante: "standard" }),
 ]);
 
 const chiave = (categoria, formato, variante) => `${categoria}/${formato}/${variante}`;

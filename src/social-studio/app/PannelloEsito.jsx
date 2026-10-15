@@ -23,6 +23,11 @@ import { COLORI } from "../design/tokens";
  * @param {() => void} props.onRiprova          rami `errore`, `incompleto` e `nonPronto`
  * @param {() => void} props.onEsportaComunque  ramo `soloAvvisi`, e solo quello
  * @param {() => void} props.onChiudi
+ * @param {string} [props.accento]
+ *   Il colore dell'accento. Predefinito quello di EVENTI, così nulla cambia
+ *   dove il pannello viveva già; TOUR passa il proprio, e il pannello smette
+ *   di essere legato a una rubrica sola senza che l'altra si muova di un
+ *   pixel.
  */
 /*
  * Le chiavi delle liste uniscono id e messaggio, non il solo id.
@@ -50,10 +55,16 @@ import { COLORI } from "../design/tokens";
  */
 const conta = (quanti, uno, molti) => `${quanti} ${quanti === 1 ? uno : molti}`;
 
-export default function PannelloEsito({ daConfermare, onRiprova, onEsportaComunque, onChiudi }) {
+export default function PannelloEsito({
+  daConfermare,
+  onRiprova,
+  onEsportaComunque,
+  onChiudi,
+  accento = COLORI.accentoEventi,
+}) {
   if (!daConfermare) return null;
 
-  const bordo = daConfermare.esito === "errore" ? "#E2857A" : COLORI.accentoEventi;
+  const bordo = daConfermare.esito === "errore" ? "#E2857A" : accento;
 
   return (
     // `data-esito` è il modo in cui i test distinguono ciò che dice **questo**
@@ -101,7 +112,7 @@ export default function PannelloEsito({ daConfermare, onRiprova, onEsportaComunq
             contenga è peggio di un PNG mancante.
           */}
           <p className="mb-2 flex items-start gap-2 font-body text-xs text-granite-mist/80">
-            <AlertTriangle size={14} className="mt-0.5 flex-none" style={{ color: COLORI.accentoEventi }} aria-hidden="true" />
+            <AlertTriangle size={14} className="mt-0.5 flex-none" style={{ color: accento }} aria-hidden="true" />
             <span>
               <strong className="font-semibold">Le grafiche non erano pronte in tempo.</strong>{" "}
               {daConfermare.messaggio
@@ -156,9 +167,21 @@ export default function PannelloEsito({ daConfermare, onRiprova, onEsportaComunq
         </>
       ) : daConfermare.esito === "incompleto" ? (
         <>
+          {/*
+            Due casi diversi, e leggerli uguali confonderebbe.
+            «Nessuna grafica da fotografare» non è «alcune non erano pronte ()»:
+            con un elenco vuoto la seconda frase sembra dire che non è mancato
+            niente, che è il contrario di quel che è successo.
+          */}
           <p className="mb-3 font-body text-xs text-granite-mist/75">
-            {(daConfermare.mancanti || []).length === 1 ? "Una grafica non era pronta" : "Alcune grafiche non erano pronte"}{" "}
-            ({(daConfermare.mancanti || []).join(", ")}): riprova.
+            {daConfermare.vuoto || (daConfermare.mancanti || []).length === 0 ? (
+              "Non c'è nessuna grafica da fotografare: non è stato prodotto nessun file. È un difetto del programma, non della scheda: segnalalo."
+            ) : (
+              <>
+                {(daConfermare.mancanti || []).length === 1 ? "Una grafica non era pronta" : "Alcune grafiche non erano pronte"}{" "}
+                ({(daConfermare.mancanti || []).join(", ")}): riprova.
+              </>
+            )}
           </p>
           <div className="flex gap-2">
             <button
@@ -180,7 +203,7 @@ export default function PannelloEsito({ daConfermare, onRiprova, onEsportaComunq
       ) : daConfermare.soloAvvisi ? (
         <>
           <p className="mb-2 flex items-start gap-2 font-body text-xs text-granite-mist/80">
-            <AlertTriangle size={14} className="mt-0.5 flex-none" style={{ color: COLORI.accentoEventi }} aria-hidden="true" />
+            <AlertTriangle size={14} className="mt-0.5 flex-none" style={{ color: accento }} aria-hidden="true" />
             <span>
               Il pre-flight segnala {conta(daConfermare.controllo.avvisi.length, "avviso", "avvisi")}.{" "}
               {daConfermare.controllo.avvisi.length === 1
@@ -207,6 +230,42 @@ export default function PannelloEsito({ daConfermare, onRiprova, onEsportaComunq
               className="border border-[var(--border-on-dark)] px-4 py-2 font-button text-[10px] uppercase tracking-[0.14em] text-granite-mist/60"
             >
               Torna a correggere
+            </button>
+          </div>
+        </>
+      ) : daConfermare.malformato ? (
+        <>
+          {/*
+            Il controllo pre-volo non ha risposto come deve. Non c'è nessun
+            elenco di errori da mostrare — non ne ha prodotti — e mostrarne uno
+            vuoto sembrerebbe «non è mancato niente», che è il contrario di
+            quello che è successo.
+          */}
+          <p className="mb-2 flex items-start gap-2 font-body text-xs" style={{ color: "#E2857A" }}>
+            <XOctagon size={14} className="mt-0.5 flex-none" aria-hidden="true" />
+            <span>
+              <strong className="font-semibold">Il controllo pre-volo non ha risposto.</strong>{" "}
+              Senza un esito leggibile non si esporta: non è stato prodotto nessun file.
+            </span>
+          </p>
+          <p className="mb-3 font-body text-[11px] leading-snug text-granite-mist/70">
+            {daConfermare.malformato}. È un difetto del programma, non della scheda: segnalalo.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={onRiprova}
+              className="btn-mech inline-flex items-center gap-2 bg-[var(--cta)] px-4 py-2 text-xs text-[var(--cta-text)]"
+            >
+              <RefreshCw size={13} aria-hidden="true" />
+              Riprova
+            </button>
+            <button
+              type="button"
+              onClick={onChiudi}
+              className="border border-[var(--border-on-dark)] px-4 py-2 font-button text-[10px] uppercase tracking-[0.14em] text-granite-mist/60"
+            >
+              Chiudi
             </button>
           </div>
         </>

@@ -824,7 +824,7 @@ export default function EditorEvento() {
    * richiesta.
    */
   const esegui = useCallback(
-    async ({ cosa, ignoraAvvisi, lavoro, onAvanzamento }) => {
+    async ({ cosa, conferma, lavoro, onAvanzamento }) => {
       const elementi = cosa === "pacchetto"
         ? PACCHETTO.map((p) => ({ ...p, nodo: nodi.current.get(`pacco-${p.id}`) }))
         : elementiVista();
@@ -836,7 +836,9 @@ export default function EditorEvento() {
         // Letti adesso, non alla creazione della richiesta: è la differenza
         // fra vedere lo sforo di una Story nascosta e non vederlo.
         problemi: problemiCorrenti(),
-        ignoraAvvisi,
+        // Da 6.3N la conferma porta l'impronta della verifica letta, non un
+        // booleano: il significato dei controlli EVENTI non cambia.
+        conferma,
         caption: contenuto.editoriale.caption.testo,
         lavoro,
         onAvanzamento,

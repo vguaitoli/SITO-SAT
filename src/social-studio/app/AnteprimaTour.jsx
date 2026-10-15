@@ -19,8 +19,9 @@ import {
  * Banco visivo della rubrica TOUR.
  *
  * Serve a **guardare** il prototipo a misura reale e a produrne due PNG, non ad
- * abilitare TOUR: non c'è nessun `EditorTour`, i template non sono registrati e
- * la rubrica resta `pianificata`. Vive accanto al banco di prova dell'export
+ * abilitare TOUR: i template sono registrati e l'editor diagnostico esporta, ma
+ * la rubrica resta `pianificata` perché il registro degli editor non la
+ * contiene. Vive accanto al banco di prova dell'export
  * perché è la stessa cosa — uno strumento per chi costruisce — e non entra né
  * nel pacchetto né nell'esportazione normale.
  *
@@ -267,9 +268,10 @@ export default function AnteprimaTour() {
       </div>
 
       <p className="mb-5 font-body text-xs leading-relaxed text-granite-mist/60">
-        Prototipo della rubrica 01 / TOUR, variante <strong>standard</strong>. I template non sono
-        registrati e la rubrica resta pianificata: da qui non si esporta un pacchetto e non si apre
-        nessun editor. Testi e numeri sono sintetici.
+        Prototipo della rubrica 01 / TOUR, variante <strong>standard</strong>. I template sono
+        registrati e l&apos;editor diagnostico esporta; la rubrica resta comunque pianificata,
+        perché non è nel registro degli editor. Da <em>qui</em> non si esporta un pacchetto e non
+        si apre nessun editor: questo è il banco visivo. Testi e numeri sono sintetici.
       </p>
 
       <div className="mb-5 flex flex-wrap items-center gap-3">

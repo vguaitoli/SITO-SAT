@@ -6,7 +6,7 @@ import MediaTour, { useUrlMedia } from "./MediaTour";
 import GpxTour from "./GpxTour";
 import FonteTour from "./FonteTour";
 import CronologiaTour from "./CronologiaTour";
-import AnteprimaBozzaTour from "./AnteprimaBozzaTour";
+import ExportTour from "./ExportTour";
 import ConfermaDueTempi from "./ConfermaDueTempi";
 
 /**
@@ -15,12 +15,14 @@ import ConfermaDueTempi from "./ConfermaDueTempi";
  * Da 6.3M copre il lavoro sulla bozza per intero: fonte e creazione, testi
  * editoriali, fotografie con i due ritagli, GPX locale, anteprima reale di Post
  * e Story, confronto e riallineamento con il sito, cronologia con ripristino,
- * eliminazione. Quel che resta fuori resta fuori davvero: non esporta
- * pacchetti, non produce PNG, non è nel registro degli editor.
+ * eliminazione. Da 6.3N esporta anche: PNG singoli, pacchetto ZIP, caption, e
+ * la politica `conservaGpx` applicata dopo un pacchetto completato.
  *
- * **Non abilita TOUR.** La rubrica resta `pianificata` e non selezionabile: ci
- * si arriva soltanto dall'apertura esplicita nel banco diagnostico, che gli dà
- * anche un archivio isolato.
+ * **Non abilita TOUR.** I due template sono registrati e l'export funziona, ma
+ * la rubrica resta `pianificata` perché il registro degli editor non la
+ * contiene: `editorPerRubrica("tour")` è ancora `null`. Ci si arriva soltanto
+ * dall'apertura esplicita nel banco diagnostico, che gli dà anche un archivio
+ * isolato.
  *
  * ## Il principio: l'hook è l'autorità
  *
@@ -152,7 +154,82 @@ export const MESSAGGI = Object.freeze({
   [CODICI.modificheNonSalvate]:
     "Ci sono modifiche non salvate su questa bozza: eliminarla le butterebbe via senza chiedertelo. Salva o scarta prima, deliberatamente.",
   [CODICI.erroreEliminazione]: "La cancellazione non è riuscita: la bozza è ancora lì.",
+  // La politica `conservaGpx`, applicata dopo un pacchetto completato.
+  [CODICI.gpxConservato]: "Pacchetto esportato. Il GPX resta: la bozza chiede di conservarlo.",
+  [CODICI.gpxPulito]: "Pacchetto esportato. Il GPX è stato tolto dalla bozza ed eliminato dall'archivio.",
+  [CODICI.gpxPuliziaNonPersistita]:
+    "Pacchetto esportato, pulizia GPX non completata: la rimozione del riferimento non è arrivata sul disco, quindi il file non è stato eliminato.",
+  [CODICI.gpxOrfanoRimasto]:
+    "Pacchetto esportato e riferimento GPX rimosso, ma il file non si è potuto eliminare: nell'archivio è rimasto un binario orfano.",
+  [CODICI.gpxPulitoElencoIndietro]:
+    "Pacchetto esportato. Il GPX è stato tolto dalla bozza ed eliminato dall'archivio; è l'elenco delle bozze a non essersi aggiornato.",
+  [CODICI.gpxAltraBozza]:
+    "Pacchetto esportato. La pulizia GPX non è stata applicata: nel frattempo il lavoro aperto è cambiato, e la politica riguardava la bozza di prima.",
+  [CODICI.exportInCorso]:
+    "C'è un'esportazione in corso: aspetta che finisca, pulizia del GPX compresa. Cambiare la bozza adesso produrrebbe una grafica che non corrisponde a niente.",
 });
+
+/**
+ * Che cosa impedisce un gesto di export, come domanda pura.
+ *
+ * Sta fuori dal componente perché è una **decisione**, e una decisione si
+ * interroga: dentro una closure sarebbe verificabile solo attraverso
+ * l'interfaccia, cioè solo dove React consegna gli eventi. Il componente la
+ * chiama e basta.
+ *
+ * Due ostacoli, e sono diversi fra loro:
+ *
+ * - **un'operazione sulla bozza è in volo** — salvataggio, apertura,
+ *   creazione, ripristino, eliminazione, chiusura, un gesto sul GPX o la
+ *   pulizia di un pacchetto precedente. Fotografare adesso darebbe la grafica
+ *   di uno stato intermedio che nessuno ha visto e che fra un istante non
+ *   esisterà. Vale per **tutti** i gesti, anche per un PNG singolo;
+ * - **il pacchetto con la pulizia GPX in programma su lavoro non salvato** —
+ *   la volontà di eliminare dev'essere già sul disco prima che il file sparisca.
+ *   Riguarda solo il pacchetto, perché solo il pacchetto pulisce.
+ *
+ * @param {{cosa: string, operazioneInCorso: boolean, sporco: boolean, richiedePulizia: boolean}} stato
+ * @returns {{ok: true}|{ok: false, messaggio: string}}
+ */
+export function ostacoloDiEsportazione({ cosa, operazioneInCorso, sporco, richiedePulizia }) {
+  if (operazioneInCorso) {
+    return {
+      ok: false,
+      messaggio:
+        "C'è un'operazione in corso su questa bozza: aspetta che finisca, poi riprova a esportare.",
+    };
+  }
+  if (cosa === "pacchetto" && sporco && richiedePulizia) {
+    return {
+      ok: false,
+      messaggio:
+        "Questa bozza chiede di eliminare il GPX dopo il pacchetto, e ci sono modifiche non salvate: salva prima, così la volontà è già sul disco quando il file viene cancellato.",
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * La caption aggiornata, **conservando** quel che non si sta scrivendo.
+ *
+ * `editoriale.caption` è un oggetto — `testo`, `lunghezza`,
+ * `paragrafiBloccati` — e qui si tocca un attributo solo. Sostituirlo con
+ * `{ testo }` sembrerebbe funzionare, perché lo schema rimette i valori
+ * predefiniti in lettura: la perdita si vedrebbe solo su una bozza che aveva
+ * scelte diverse da quelle, cioè tardi e su lavoro vero.
+ *
+ * Sta fuori dal componente per poterla interrogare con quelle scelte.
+ */
+export function captionAggiornata(caption, testo) {
+  const base = caption && typeof caption === "object" && !Array.isArray(caption) ? caption : {};
+  return { ...base, testo };
+}
+
+/** Gli esiti di pulizia che si possono riprendere. */
+const PULIZIA_RIPROVABILE = Object.freeze([
+  CODICI.gpxPuliziaNonPersistita,
+  CODICI.gpxOrfanoRimasto,
+]);
 
 const testoDi = (v) => (typeof v === "string" ? v : "");
 
@@ -240,6 +317,10 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi }) {
     impostaConservaGpx,
     confrontaConLaFonte,
     riallineaAllaFonte,
+    richiedePuliziaGpx,
+    applicaConservaGpx,
+    identitaGpx,
+    riprovaPuliziaGpx,
     revisioni,
     ripristina,
     elimina,
@@ -255,6 +336,35 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi }) {
   const [esitoEliminazione, setEsitoEliminazione] = useState(null);
   /** La bozza per cui è aperto il pannello di conferma, o `null`. */
   const [daEliminare, setDaEliminare] = useState(null);
+  /**
+   * Un'esportazione in corso.
+   *
+   * Non basta spegnere i tre pulsanti di export: quel che non deve succedere è
+   * che la bozza **cambi sotto la cattura**. Un testo riscritto, una fotografia
+   * sostituita, un GPX caricato o una transizione fra i due frame del
+   * montaggio produrrebbero un PNG che non corrisponde a nessuno stato che
+   * qualcuno abbia visto.
+   */
+  const [inExport, setInExport] = useState(false);
+  /**
+   * Lo stesso fatto, in forma **sincrona**.
+   *
+   * `inExport` è stato, e lo stato arriva al render dopo. I gesti che cambiano
+   * la bozza si difendono da qui: spegnere il pulsante non basta, perché un
+   * gesto può partire da una scorciatoia, da un `onChange` già in volo o da un
+   * click arrivato nello stesso frame in cui l'export è partito.
+   */
+  const exportVivoRif = useRef(false);
+  /** Le operazioni sulla bozza, leggibili senza aspettare il render. */
+  const operazioneSullaBozzaRif = useRef(false);
+  const segnaExport = useCallback((valore) => {
+    exportVivoRif.current = valore;
+    setInExport(valore);
+  }, []);
+  /** L'esito della politica `conservaGpx`, dopo un pacchetto completato. */
+  const [esitoPulizia, setEsitoPulizia] = useState(null);
+  /** Il codice dell'ultimo esito di pulizia, se si può riprendere. */
+  const [puliziaDaRiprendere, setPuliziaDaRiprendere] = useState(false);
 
   const tourScelto = useMemo(
     () => tours.find((t) => String(t?.slug ?? "") === slugScelto) || null,
@@ -335,36 +445,73 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi }) {
    * I gesti
    * ---------------------------------------------------------------- */
 
+  /**
+   * L'interblocco, dal lato della bozza.
+   *
+   * Vero quando un'esportazione è viva — dal momento in cui parte fino alla
+   * fine dell'eventuale pulizia GPX — e quindi questo gesto cambierebbe la
+   * bozza sotto la cattura. Chi lo incontra non fa niente e lo dice: un gesto
+   * che sparisce in silenzio sembra un difetto dell'interfaccia.
+   */
+  const bloccatoDallExport = useCallback(() => {
+    if (!exportVivoRif.current) return false;
+    setNotaTransizione(MESSAGGI[CODICI.exportInCorso]);
+    return true;
+  }, []);
+
   const crea = useCallback(async () => {
     if (!tourScelto) return;
+    if (bloccatoDallExport()) return;
     azzeraMessaggiDelGesto();
     // `creaDaTour` passa già dal sistema di transizioni: qui non si riprotegge.
     await conOperazione("creazione", (op) =>
       creaDaTour(tourScelto).then((r) => registraTransizione(r, op)),
     );
-  }, [tourScelto, creaDaTour, conOperazione, registraTransizione, azzeraMessaggiDelGesto]);
+  }, [tourScelto, creaDaTour, conOperazione, registraTransizione, azzeraMessaggiDelGesto, bloccatoDallExport]);
 
   const apriBozza = useCallback(
     async (id) => {
+      if (bloccatoDallExport()) return;
       azzeraMessaggiDelGesto();
       await conOperazione("apertura", (op) => apri(id).then((r) => registraTransizione(r, op)));
     },
-    [apri, conOperazione, registraTransizione, azzeraMessaggiDelGesto],
+    [apri, conOperazione, registraTransizione, azzeraMessaggiDelGesto, bloccatoDallExport],
+  );
+
+  /**
+   * La caption del pacchetto.
+   *
+   * Vive in `editoriale.caption`, che è un oggetto con altri attributi —
+   * `lunghezza`, `paragrafiBloccati` — e non una stringa. Si riscrive **solo**
+   * il testo: sovrascrivere l'oggetto intero butterebbe via scelte che
+   * nessuno ha chiesto di cambiare, e che lo schema si aspetta di ritrovare.
+   *
+   * Nessuna AI e nessun testo importato dal sito: questa è la mano di chi
+   * scrive, ed è l'unica cosa che finisce in `caption.txt`.
+   */
+  const scriviCaption = useCallback(
+    (testo) => {
+      if (bloccatoDallExport()) return;
+      scriviEditoriale("caption", captionAggiornata(contenuto?.editoriale?.caption, testo));
+    },
+    [contenuto, scriviEditoriale, bloccatoDallExport],
   );
 
   const salvaOra = useCallback(async () => {
+    if (bloccatoDallExport()) return;
     azzeraMessaggiDelGesto();
     await conOperazione("salvataggio", () => salva());
-  }, [salva, conOperazione, azzeraMessaggiDelGesto]);
+  }, [salva, conOperazione, azzeraMessaggiDelGesto, bloccatoDallExport]);
 
   const ripristinaRevisione = useCallback(
     async (n) => {
+      if (bloccatoDallExport()) return;
       azzeraMessaggiDelGesto();
       await conOperazione("ripristino", (op) =>
         ripristina(n).then((r) => registraTransizione(r, op)),
       );
     },
-    [ripristina, conOperazione, registraTransizione, azzeraMessaggiDelGesto],
+    [ripristina, conOperazione, registraTransizione, azzeraMessaggiDelGesto, bloccatoDallExport],
   );
 
   /**
@@ -378,6 +525,7 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi }) {
    */
   const eliminaOra = useCallback(
     async (id) => {
+      if (bloccatoDallExport()) return;
       azzeraMessaggiDelGesto();
       setDaEliminare(null);
       await conOperazione("eliminazione", async (op) => {
@@ -388,8 +536,83 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi }) {
       // L'elenco può essere cambiato: le miniature non c'entrano, ma le
       // fotografie restano nell'archivio e nessuno le tocca qui.
     },
-    [elimina, conOperazione, azzeraMessaggiDelGesto],
+    [elimina, conOperazione, azzeraMessaggiDelGesto, bloccatoDallExport],
   );
+
+  /**
+   * Che cosa impedisce un gesto di export **prima** di montare qualcosa.
+   *
+   * Un solo ostacolo, e riguarda solo il pacchetto: se la bozza chiede di
+   * eliminare il GPX dopo l'export, quella volontà dev'essere già sul disco
+   * prima che il pacchetto si produca. Non si salva qui dentro — sarebbe
+   * persistere di nascosto modifiche che nessuno ha chiesto di persistere — e
+   * il singolo Post o la singola Story non attivano nessuna pulizia, quindi
+   * non incontrano questo blocco.
+   */
+  const ostacoloAllExport = useCallback(
+    (cosa) => {
+      /*
+       * L'interblocco, dall'altro lato.
+       *
+       * Un'operazione che tocca la bozza o il GPX è in volo: fotografare
+       * adesso darebbe una grafica di uno stato intermedio che nessuno ha
+       * visto, e che fra un istante non esisterà. Il pulsante è già spento, ma
+       * il comando si protegge da sé — è l'unico punto che non si può saltare.
+       */
+      const via = ostacoloDiEsportazione({
+        cosa,
+        operazioneInCorso: operazioneSullaBozzaRif.current,
+        sporco,
+        richiedePulizia: richiedePuliziaGpx(),
+      });
+      if (!via.ok) return via;
+      /*
+       * Da qui l'export parte davvero: `chiediSePossibile` chiama `chiedi`
+       * subito dopo. È l'ultimo punto **sincrono** prima della richiesta, ed è
+       * per questo che il lucchetto si chiude qui e non aspettando che
+       * `onOccupato` torni indietro attraverso lo stato.
+       */
+      exportVivoRif.current = true;
+      return { ok: true };
+    },
+    [sporco, richiedePuliziaGpx],
+  );
+
+  /**
+   * Dopo un pacchetto completato: la politica `conservaGpx`.
+   *
+   * È l'unico momento in cui si applica, ed è per questo che vive qui e non
+   * dentro il motore generico, che di GPX e di bozze non sa nulla. La chiamata
+   * arriva a ZIP prodotto e scaricato.
+   */
+  const dopoIlPacchetto = useCallback(async () => {
+    /*
+     * L'identità si legge **adesso**, cioè al successo dello ZIP: è la bozza,
+     * la sessione e il file a cui quel pacchetto si riferiva. Da qui in poi
+     * `applicaConservaGpx` la ricontrolla anche dopo la propria attesa, e una
+     * risposta tardiva non può cancellare il binario di un altro lavoro.
+     */
+    const attesa = identitaGpx();
+    setEsitoPulizia(null);
+    setPuliziaDaRiprendere(false);
+    const esitoPolitica = await conOperazione("pulizia-gpx", (op) =>
+      applicaConservaGpx(attesa).then((r) => ({ ...r, ancora: op.ancoraLaPiuRecente() })),
+    );
+    // Un esito superato non scrive sopra quello corrente.
+    if (!esitoPolitica?.ancora) return;
+    setEsitoPulizia(esitoPolitica.codice ?? null);
+    setPuliziaDaRiprendere(PULIZIA_RIPROVABILE.includes(esitoPolitica.codice));
+  }, [applicaConservaGpx, identitaGpx, conOperazione]);
+
+  /** Riprende una pulizia rimasta a metà, senza rifare l'esportazione. */
+  const riprendiPulizia = useCallback(async () => {
+    const esitoPolitica = await conOperazione("pulizia-gpx", (op) =>
+      riprovaPuliziaGpx().then((r) => ({ ...r, ancora: op.ancoraLaPiuRecente() })),
+    );
+    if (!esitoPolitica?.ancora) return;
+    setEsitoPulizia(esitoPolitica.codice ?? null);
+    setPuliziaDaRiprendere(PULIZIA_RIPROVABILE.includes(esitoPolitica.codice));
+  }, [riprovaPuliziaGpx, conOperazione]);
 
   const chiudi = useCallback(async () => {
     if (!onChiudi) return;
@@ -403,12 +626,34 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi }) {
   /* ---- GPX: ogni gesto è un'operazione, e l'hook resta l'autorità ---- */
 
   const gpxCarica = useCallback(
-    (file) => conOperazione("gpx", () => caricaGpx(file)),
-    [caricaGpx, conOperazione],
+    (file) => {
+      if (bloccatoDallExport()) return Promise.resolve({ codice: CODICI.exportInCorso });
+      return conOperazione("gpx", () => caricaGpx(file));
+    },
+    [caricaGpx, conOperazione, bloccatoDallExport],
   );
   const gpxRicarica = useCallback(
-    () => conOperazione("gpx", () => ricaricaGpx()),
-    [ricaricaGpx, conOperazione],
+    () => {
+      if (bloccatoDallExport()) return Promise.resolve({ codice: CODICI.exportInCorso });
+      return conOperazione("gpx", () => ricaricaGpx());
+    },
+    [ricaricaGpx, conOperazione, bloccatoDallExport],
+  );
+  /*
+   * Togliere il GPX e cambiare la politica sono scritture sul contenuto: non
+   * passano da `conOperazione`, ma durante un export cambierebbero proprio il
+   * dato su cui la pulizia sta per decidere.
+   */
+  const gpxRimuovi = useCallback(() => {
+    if (bloccatoDallExport()) return { codice: CODICI.exportInCorso };
+    return rimuoviGpx();
+  }, [rimuoviGpx, bloccatoDallExport]);
+  const gpxConserva = useCallback(
+    (valore) => {
+      if (bloccatoDallExport()) return { codice: CODICI.exportInCorso };
+      return impostaConservaGpx(valore);
+    },
+    [impostaConservaGpx, bloccatoDallExport],
   );
 
   /* ---------------------------------------------------------------- *
@@ -416,17 +661,25 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi }) {
    * ---------------------------------------------------------------- */
 
   /** Una scrittura in volo: modificare il contenuto adesso la supererebbe. */
-  const inScrittura = attiva("salvataggio", "ripristino");
+  const inScrittura = attiva("salvataggio", "ripristino", "pulizia-gpx") || inExport;
   /** Una transizione in volo: un secondo gesto che sostituisce il lavoro no. */
-  const inTransizione = attiva(
-    "salvataggio",
-    "creazione",
-    "apertura",
-    "ripristino",
-    "eliminazione",
-    "chiusura",
-  );
+  const inTransizione =
+    attiva("salvataggio", "creazione", "apertura", "ripristino", "eliminazione", "chiusura",
+      "pulizia-gpx") ||
+    inExport;
   const inGpx = attiva("gpx");
+  /**
+   * Un'operazione sta toccando la bozza o il suo GPX.
+   *
+   * La versione sincrona serve a `ostacoloAllExport`: `attiva(...)` deriva da
+   * uno stato, e fra il gesto e il render c'è una finestra in cui il pulsante
+   * di export è ancora acceso.
+   */
+  const operazioneSullaBozza = attiva(
+    "salvataggio", "creazione", "apertura", "ripristino", "eliminazione", "chiusura",
+    "gpx", "pulizia-gpx",
+  );
+  operazioneSullaBozzaRif.current = operazioneSullaBozza;
   const descrizioni = inVolo.map((o) => DESCRIZIONE_OPERAZIONE[o.nome]).filter(Boolean);
 
   const messaggio = esito?.codice ? MESSAGGI[esito.codice] || esito.codice : null;
@@ -462,8 +715,9 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi }) {
 
       <p className="mb-5 font-body text-xs leading-relaxed text-granite-mist/60">
         Editor diagnostico: fonte, testi, fotografie, GPX, anteprima, confronto con il sito,
-        cronologia ed eliminazione. Non esporta pacchetti e non produce PNG. La rubrica resta
-        pianificata e non selezionabile dallo Studio.
+        cronologia, eliminazione ed export — PNG singoli e pacchetto ZIP. La rubrica resta
+        pianificata e non selezionabile dallo Studio: i template ci sono, l&apos;editor non è nel
+        registro.
       </p>
 
       {/* ---------------------------------------------------------- *
@@ -588,7 +842,12 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi }) {
         <div className="space-y-6">
           <div className="grid gap-6 lg:grid-cols-2">
             <Fattuali contenuto={contenuto} />
-            <Editoriale contenuto={contenuto} scrivi={scriviEditoriale} disabilitato={inScrittura} />
+            <Editoriale
+              contenuto={contenuto}
+              scrivi={scriviEditoriale}
+              scriviCaption={scriviCaption}
+              disabilitato={inScrittura}
+            />
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
@@ -607,8 +866,8 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi }) {
                 esito={esitoGpx}
                 onCarica={gpxCarica}
                 onRicarica={gpxRicarica}
-                onRimuovi={rimuoviGpx}
-                onConserva={impostaConservaGpx}
+                onRimuovi={gpxRimuovi}
+                onConserva={gpxConserva}
                 disabilitato={inScrittura}
                 occupato={inGpx}
               />
@@ -627,7 +886,32 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi }) {
             </div>
           </div>
 
-          <AnteprimaBozzaTour contenuto={contenuto} sorgenti={sorgenti} />
+          <ExportTour
+            contenuto={contenuto}
+            sorgenti={sorgenti}
+            disabilitato={operazioneSullaBozza}
+            onOccupato={segnaExport}
+            primaDiEsportare={ostacoloAllExport}
+            onPacchettoRiuscito={dopoIlPacchetto}
+          />
+          {esitoPulizia && (
+            <div className="space-y-2">
+              <p className="font-body text-xs" data-esito-pulizia={esitoPulizia}>
+                {MESSAGGI[esitoPulizia] || esitoPulizia}
+              </p>
+              {puliziaDaRiprendere && (
+                <button
+                  type="button"
+                  data-riprendi-pulizia="gpx"
+                  onClick={riprendiPulizia}
+                  disabled={inTransizione}
+                  className="border border-[var(--border-on-dark)] px-3 py-1.5 font-button text-[10px] uppercase tracking-[0.16em] text-granite-mist/70 disabled:opacity-40"
+                >
+                  Riprendi la pulizia del GPX
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -711,8 +995,9 @@ function Fattuali({ contenuto }) {
  * sull'archivio, e renderebbe «non salvato» una bugia proprio nel momento in
  * cui serve.
  */
-function Editoriale({ contenuto, scrivi, disabilitato }) {
+function Editoriale({ contenuto, scrivi, scriviCaption, disabilitato }) {
   const e = contenuto.editoriale || {};
+  const caption = testoDi(e.caption?.testo);
   return (
     <div className="border border-[var(--border-on-dark)] p-4" data-parte="editoriale">
       <p className="mb-1 font-button text-[10px] uppercase tracking-[0.2em] text-[var(--accent-soft)]">
@@ -749,6 +1034,29 @@ function Editoriale({ contenuto, scrivi, disabilitato }) {
             )}
           </label>
         ))}
+        {/*
+          La caption sta a parte perché non è un campo piatto come gli altri:
+          `editoriale.caption` è un oggetto, e qui se ne scrive un attributo
+          solo. Sta in fondo anche nella lettura, com'è nel pacchetto.
+        */}
+        <label className="block">
+          <span className="mb-1 block font-button text-[10px] uppercase tracking-[0.16em] text-granite-mist/40">
+            Caption del pacchetto
+          </span>
+          <textarea
+            aria-label="Caption del pacchetto"
+            rows={4}
+            value={caption}
+            disabled={disabilitato}
+            onChange={(ev) => scriviCaption(ev.target.value)}
+            className="w-full border border-[var(--border-on-dark)] bg-transparent px-2 py-1.5 font-body text-sm disabled:opacity-50"
+          />
+          <span className="mt-1 block font-body text-[10px] leading-snug text-granite-mist/35" data-caption-stato={caption.trim() ? "presente" : "assente"}>
+            {caption.trim()
+              ? "Esce nello ZIP come caption.txt, con questo testo esatto."
+              : "Vuota: nello ZIP non entra nessun caption.txt."}
+          </span>
+        </label>
       </div>
     </div>
   );

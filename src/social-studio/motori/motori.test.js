@@ -399,7 +399,14 @@ describe("Pre-flight", () => {
   });
 
   it("una combinazione TOUR pianificata è bloccata, senza ripieghi", () => {
-    const esiti = conTemplate("tour", "post", "standard");
+    /*
+     * Da 6.3N `tour/post/standard` è registrata: la combinazione ancora solo
+     * pianificata è `editoriale`, approvata in `categorie.js` e senza
+     * renderer. Il punto della prova non cambia — una combinazione senza
+     * template è bloccata e non ripiega su niente — cambia quale combinazione
+     * lo dimostra.
+     */
+    const esiti = conTemplate("tour", "post", "editoriale");
     expect(idDi(esiti)).toContain("template-non-implementato");
     // Formato e variante sono approvati per TOUR: l'unica cosa che manca è il
     // template, e il pre-flight lo dice così invece di inventare un ripiego.
@@ -407,7 +414,7 @@ describe("Pre-flight", () => {
     expect(idDi(esiti)).not.toContain("variante");
     expect(idDi(esiti)).not.toContain("rubrica");
     const esito = preflight({
-      contenuto: { ...evento(), categoria: "tour", formato: "post", variante: "standard" },
+      contenuto: { ...evento(), categoria: "tour", formato: "post", variante: "editoriale" },
       vociMedia: media,
       formato: "post",
     });

@@ -199,17 +199,32 @@ describe("esportazione del pacchetto", () => {
 
   const conNodi = () => PACCHETTO.map((p) => ({ ...p, nodo: { id: p.id } }));
 
+  /**
+   * Esegue il pacchetto **superando gli avvisi come farebbe chi li ha letti**.
+   *
+   * Da 6.3N non esiste più un `ignoraAvvisi: true`: si fa un primo giro senza
+   * conferma, si prende l'impronta di ciò che il pre-flight ha verificato, e si
+   * rifà il giro con quella. È esattamente la sequenza che compie
+   * l'interfaccia, ed è il motivo per cui questi test continuano a misurare il
+   * percorso vero invece di una scorciatoia.
+   */
   const esegui = async (elementi, extra = {}) => {
     const { esportaPacchetto, creaLavoroExport } = await import("../motori/export/esporta");
-    return esportaPacchetto({
+    const opzioni = {
       elementi,
       contenuto: schedaPronta(),
       vociMedia: VOCI_MEDIA,
       problemi: [],
-      ignoraAvvisi: true,
       caption: CAPTION,
-      lavoro: creaLavoroExport(),
       ...extra,
+    };
+    const primo = await esportaPacchetto({ ...opzioni, lavoro: creaLavoroExport() });
+    // Errori, incompleto o già catturato: non c'è nessun avviso da superare.
+    if (primo.esito !== "bloccato" || !primo.soloAvvisi) return primo;
+    return esportaPacchetto({
+      ...opzioni,
+      conferma: { impronta: primo.impronta },
+      lavoro: creaLavoroExport(),
     });
   };
 
@@ -220,8 +235,8 @@ describe("esportazione del pacchetto", () => {
      * `esportaPacchetto` dentro `problemi`; `sfori()` la trasforma in un errore
      * di pre-flight; l'errore blocca.
      *
-     * `ignoraAvvisi` è acceso apposta: un avviso si supera consapevolmente, un
-     * errore no, e questo deve restare un errore.
+     * L'aiutante supera gli avvisi con la conferma giusta, apposta: un avviso
+     * si supera consapevolmente, un errore no, e questo deve restare un errore.
      *
      * Il contatore è la parte che conta. Verificare solo che non ci sia il
      * download lascerebbe passare un pacchetto che cattura tutte e quindici le
@@ -241,7 +256,9 @@ describe("esportazione del pacchetto", () => {
     });
 
     expect(esito.esito).toBe("bloccato");
-    expect(esito.controllo.puoiEsportare).toBe(false);
+    expect(esito.controllo.puoiCatturare).toBe(false);
+    // Un errore non si supera con nessuna conferma: non è un avviso.
+    expect(esito.soloAvvisi).toBeFalsy();
 
     const suProfilo = esito.controllo.errori.filter((e) => e.messaggio === IMPOSSIBILE);
     expect(suProfilo).toHaveLength(1);

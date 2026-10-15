@@ -5170,3 +5170,952 @@ describe("annullare un caricamento GPX non ancora applicato", () => {
     expect(pilot.blobEliminati).toEqual([]);
   });
 });
+
+/* ================================================================== *
+ * 6.3N — la politica `conservaGpx`, applicata dopo il pacchetto
+ * ================================================================== */
+
+/**
+ * L'ordine è il contratto: si persiste la rimozione, **poi** si cancella il
+ * binario. Al rovescio, una scrittura fallita lascerebbe sul disco un record
+ * che riferisce un file già distrutto — un guasto silenzioso, che si scopre
+ * solo riaprendo la bozza.
+ */
+describe("applicaConservaGpx", () => {
+  const GPX = `<?xml version="1.0"?><gpx version="1.1"><trk><trkseg>
+<trkpt lat="40.9" lon="9.5"><ele>10</ele></trkpt>
+<trkpt lat="41.0" lon="9.7"><ele>80</ele></trkpt>
+</trkseg></trk></gpx>`;
+
+  const file = () => {
+    const b = new Blob([GPX], { type: "application/gpx+xml" });
+    Object.defineProperty(b, "name", { value: "prova.gpx" });
+    return b;
+  };
+
+  /** Bozza salvata, con GPX e `conservaGpx` al valore chiesto. */
+  async function conGpx(archivio, conserva) {
+    await act(async () => canale.api.creaDaTour(TOUR));
+    await respiro();
+    await act(async () => canale.api.caricaGpx(file()));
+    await respiro();
+    await act(async () => canale.api.impostaConservaGpx(conserva));
+    await respiro();
+    await act(async () => canale.api.salva());
+    await respiro();
+    const [b] = await archivio.elencaMedia({ tipo: "gpx" });
+    return b.id;
+  }
+
+  it("con conservaGpx acceso non tocca niente", async () => {
+    const archivio = await monta();
+    const idBlob = await conGpx(archivio, true);
+
+    let esito;
+    await act(async () => { esito = await canale.api.applicaConservaGpx(); });
+    expect(esito.codice).toBe(CODICI.gpxConservato);
+    expect(await archivio.leggiBlob(idBlob)).toBeTruthy();
+    expect(canale.api.contenuto.mappa.gpx).toBeTruthy();
+  });
+
+  it("senza GPX non c'è niente da pulire, e non è un fallimento", async () => {
+    await monta();
+    await act(async () => canale.api.creaDaTour(TOUR));
+    await respiro();
+    await act(async () => canale.api.impostaConservaGpx(false));
+    await respiro();
+    await act(async () => canale.api.salva());
+    await respiro();
+
+    let esito;
+    await act(async () => { esito = await canale.api.applicaConservaGpx(); });
+    expect(esito.codice).toBe(CODICI.nessunGpx);
+  });
+
+  it("con lavoro non salvato si rifiuta, e non scrive né cancella", async () => {
+    const archivio = await monta();
+    const idBlob = await conGpx(archivio, false);
+    await act(async () => canale.api.scriviEditoriale("claim", "Non salvato."));
+    await respiro();
+
+    let esito;
+    await act(async () => { esito = await canale.api.applicaConservaGpx(); });
+    expect(esito.codice).toBe(CODICI.modificheNonSalvate);
+    expect(await archivio.leggiBlob(idBlob)).toBeTruthy();
+    expect(canale.api.contenuto.mappa.gpx).toBeTruthy();
+  });
+
+  /**
+   * La prova dell'ordine. Si registra la sequenza reale delle chiamate
+   * all'archivio: la scrittura del record deve precedere la cancellazione del
+   * binario, sempre.
+   */
+  it("persiste la rimozione prima di cancellare il binario", async () => {
+    const archivio = creaArchivioMemoria();
+    const ordine = [];
+    const salvaVero = archivio.salva.bind(archivio);
+    const eliminaVero = archivio.eliminaBlob.bind(archivio);
+    archivio.salva = async (c) => {
+      ordine.push(`salva:${c.mappa?.gpx ? "con-gpx" : "senza-gpx"}`);
+      return salvaVero(c);
+    };
+    archivio.eliminaBlob = async (id) => {
+      ordine.push("eliminaBlob");
+      return eliminaVero(id);
+    };
+
+    await monta(archivio);
+    const idBlob = await conGpx(archivio, false);
+    ordine.length = 0;
+
+    let esito;
+    await act(async () => { esito = await canale.api.applicaConservaGpx(); });
+
+    expect(esito.codice).toBe(CODICI.gpxPulito);
+    expect(ordine).toEqual(["salva:senza-gpx", "eliminaBlob"]);
+    expect(await archivio.leggiBlob(idBlob)).toBeNull();
+    expect(canale.api.contenuto.mappa.gpx).toBeNull();
+    // Una revisione è nata come per ogni altra scrittura.
+    expect(canale.api.contenuto.versioni.length).toBeGreaterThan(0);
+  });
+
+  it("persistenza non confermata: il binario resta, e si dice quale scrittura è fallita", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await conGpx(archivio, false);
+
+    archivio.salva = async () => { throw new Error("disco non disponibile"); };
+
+    let esito;
+    await act(async () => { esito = await canale.api.applicaConservaGpx(); });
+
+    expect(esito.codice).toBe(CODICI.gpxPuliziaNonPersistita);
+    expect(esito.codiceScrittura).toBe(CODICI.erroreScrittura);
+    expect(esito.idBlob).toBe(idBlob);
+    // Il file c'è ancora: non si cancella ciò che il disco non sa di aver perso.
+    expect(await archivio.leggiBlob(idBlob)).toBeTruthy();
+  });
+
+  it("cancellazione fallita: il contenuto è persistito senza riferimento, e l'orfano si dichiara", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await conGpx(archivio, false);
+    archivio.eliminaBlob = async () => { throw new Error("archivio non disponibile"); };
+
+    let esito;
+    await act(async () => { esito = await canale.api.applicaConservaGpx(); });
+
+    expect(esito.codice).toBe(CODICI.gpxOrfanoRimasto);
+    expect(esito.idBlob).toBe(idBlob);
+    const [b] = await archivio.elenca({ categoria: "tour" });
+    expect((await archivio.leggi(b.id)).mappa.gpx).toBeNull();
+  });
+
+  it("richiedePuliziaGpx dice la verità, e non tocca niente", async () => {
+    const archivio = await monta();
+    expect(canale.api.richiedePuliziaGpx()).toBe(false);
+
+    await conGpx(archivio, true);
+    expect(canale.api.richiedePuliziaGpx()).toBe(false);
+
+    await act(async () => canale.api.impostaConservaGpx(false));
+    await respiro();
+    expect(canale.api.richiedePuliziaGpx()).toBe(true);
+    // È una domanda: non ha sporcato più di quanto avesse già fatto il gesto.
+    expect(canale.api.contenuto.mappa.gpx).toBeTruthy();
+  });
+
+  it("senza bozza aperta non fa niente", async () => {
+    await monta();
+    let esito;
+    await act(async () => { esito = await canale.api.applicaConservaGpx(); });
+    expect(esito.codice).toBe(CODICI.nessunaBozza);
+    expect(canale.api.richiedePuliziaGpx()).toBe(false);
+  });
+});
+
+/* ================================================================== *
+ * 6.3N.1 — la pulizia GPX: persistenza, identità, ritentativo
+ * ================================================================== */
+
+/**
+ * Tre cose che la 6.3N dava per scontate e non lo erano.
+ *
+ * **La persistenza confermata non è una sola.** `scrivi` distingue il record
+ * che è sul disco e riletto (`salvata`) da quello che è sul disco e riletto ma
+ * con l'elenco rimasto indietro (`errore-elenco`), e da quello che non si è
+ * potuto convalidare (`rilettura-fallita`). Trattarle tutte come «non
+ * persistito» conservava un blob ormai privo di riferimento, senza dirlo e
+ * senza un modo per riprovare: un orfano silenzioso.
+ *
+ * **L'identità.** `applicaConservaGpx` leggeva `contenutoRif.current` al
+ * momento in cui girava. Fra il successo dello ZIP e la cancellazione del
+ * binario si può aprire un'altra bozza: la politica di una finirebbe per
+ * cancellare il file dell'altra.
+ *
+ * **Il ritentativo.** Un fallimento della pulizia non è un fallimento
+ * dell'export, ma non deve nemmeno essere un vicolo cieco.
+ */
+describe("la pulizia GPX distingue la persistenza, l'identità e il ritentativo", () => {
+  const GPX = `<?xml version="1.0"?><gpx version="1.1"><trk><trkseg>
+<trkpt lat="40.9" lon="9.5"><ele>10</ele></trkpt>
+<trkpt lat="41.0" lon="9.7"><ele>80</ele></trkpt>
+</trkseg></trk></gpx>`;
+
+  const file = (nome = "prova.gpx") => {
+    const b = new Blob([GPX], { type: "application/gpx+xml" });
+    Object.defineProperty(b, "name", { value: nome });
+    return b;
+  };
+
+  async function conGpx(archivio, conserva, tour = TOUR) {
+    await act(async () => canale.api.creaDaTour(tour));
+    await respiro();
+    await act(async () => canale.api.caricaGpx(file()));
+    await respiro();
+    await act(async () => canale.api.impostaConservaGpx(conserva));
+    await respiro();
+    await act(async () => canale.api.salva());
+    await respiro();
+    const media = await archivio.elencaMedia({ tipo: "gpx" });
+    return media.at(-1).id;
+  }
+
+  /* ---- la persistenza: confermata, confermata-con-elenco-vecchio, incerta ---- */
+
+  it("elenco non aggiornato: la persistenza è confermata, e il binario se ne va", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await conGpx(archivio, false);
+    // Il record si scrive e si rilegge; è solo l'elenco a non arrivare.
+    archivio.elenca = async () => { throw new Error("elenco non disponibile"); };
+
+    let esito;
+    await act(async () => { esito = await canale.api.applicaConservaGpx(); });
+
+    expect(esito.codiceScrittura).toBe(CODICI.erroreElenco);
+    expect(esito.codice).toBe(CODICI.gpxPulitoElencoIndietro);
+    expect(esito.idBlob).toBe(idBlob);
+    // Il riferimento è sul disco senza GPX, e il binario non c'è più: nessun orfano.
+    expect(await archivio.leggiBlob(idBlob)).toBeNull();
+    expect(canale.api.contenuto.mappa.gpx).toBeNull();
+  });
+
+  it("rilettura fallita: la persistenza è incerta, e il binario resta", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await conGpx(archivio, false);
+    archivio.leggi = async () => null;
+
+    let esito;
+    await act(async () => { esito = await canale.api.applicaConservaGpx(); });
+
+    expect(esito.codice).toBe(CODICI.gpxPuliziaNonPersistita);
+    expect(esito.codiceScrittura).toBe(CODICI.riletturaFallita);
+    // Non si cancella ciò di cui non si è potuto convalidare il record.
+    expect(await archivio.leggiBlob(idBlob)).toBeTruthy();
+  });
+
+  /* ---- l'identità: la politica riguarda quella bozza, e nessun'altra ---- */
+
+  it("cambiando bozza durante la pulizia non si cancella il blob dell'altra", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await conGpx(archivio, false);
+    const attesa = canale.api.identitaGpx();
+    expect(attesa).toEqual({ id: expect.any(String), sessione: expect.any(Number), idBlob });
+
+    // La scrittura si sospende: è la finestra in cui si cambia lavoro.
+    let sblocca;
+    const vero = archivio.salva.bind(archivio);
+    archivio.salva = async (c) => {
+      await new Promise((r) => { sblocca = r; });
+      return vero(c);
+    };
+
+    /*
+     * La promessa si tiene **fuori** da `act`: aprire un secondo `act` mentre
+     * il primo è ancora sospeso intreccia gli ambiti e lascia l'ambiente di
+     * prova rotto per la prova successiva.
+     */
+    let pulizia;
+    act(() => { pulizia = canale.api.applicaConservaGpx(attesa); });
+    await respiro();
+
+    /*
+     * Nel frattempo si passa a un altro tour. `rimuoviGpx` ha già sporcato la
+     * bozza, quindi la sentinella chiede: si scartano le modifiche, ed è
+     * esattamente il gesto che fa ripartire la sessione.
+     */
+    let cambio;
+    act(() => { cambio = canale.api.creaDaTour(ALTRO_TOUR); });
+    await respiro();
+    await act(async () => { bottone("Scarta modifiche").click(); });
+    await respiro();
+    await cambio;
+
+    let esito;
+    await act(async () => {
+      sblocca();
+      esito = await pulizia;
+    });
+
+    expect(esito.codice).toBe(CODICI.gpxAltraBozza);
+    // Il file della prima bozza è ancora lì: la risposta tardiva non lo tocca.
+    expect(await archivio.leggiBlob(idBlob)).toBeTruthy();
+  });
+
+  it("l'attesa che non corrisponde si rifiuta subito, senza scrivere", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await conGpx(archivio, false);
+
+    let esito;
+    await act(async () => {
+      esito = await canale.api.applicaConservaGpx({ id: "altra", sessione: 999, idBlob: "x" });
+    });
+    expect(esito.codice).toBe(CODICI.gpxAltraBozza);
+    expect(await archivio.leggiBlob(idBlob)).toBeTruthy();
+    expect(canale.api.contenuto.mappa.gpx).toBeTruthy();
+  });
+
+  /* ---- il ritentativo: un fallimento non è un vicolo cieco ---- */
+
+  it("dopo una persistenza incerta si può riprovare, e allora il binario se ne va", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await conGpx(archivio, false);
+    const leggiVero = archivio.leggi.bind(archivio);
+    archivio.leggi = async () => null;
+
+    let primo;
+    await act(async () => { primo = await canale.api.applicaConservaGpx(); });
+    expect(primo.codice).toBe(CODICI.gpxPuliziaNonPersistita);
+    expect(await archivio.leggiBlob(idBlob)).toBeTruthy();
+
+    archivio.leggi = leggiVero;
+    let secondo;
+    await act(async () => { secondo = await canale.api.riprovaPuliziaGpx(); });
+
+    expect(secondo.codice).toBe(CODICI.gpxPulito);
+    expect(secondo.idBlob).toBe(idBlob);
+    expect(await archivio.leggiBlob(idBlob)).toBeNull();
+    const [b] = await archivio.elenca({ categoria: "tour" });
+    expect((await archivio.leggi(b.id)).mappa.gpx).toBeNull();
+  });
+
+  it("dopo un orfano si può riprovare la sola cancellazione", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await conGpx(archivio, false);
+    const eliminaVero = archivio.eliminaBlob.bind(archivio);
+    archivio.eliminaBlob = async () => { throw new Error("archivio non disponibile"); };
+
+    let primo;
+    await act(async () => { primo = await canale.api.applicaConservaGpx(); });
+    expect(primo.codice).toBe(CODICI.gpxOrfanoRimasto);
+
+    archivio.eliminaBlob = eliminaVero;
+    let secondo;
+    await act(async () => { secondo = await canale.api.riprovaPuliziaGpx(); });
+
+    expect(secondo.codice).toBe(CODICI.gpxPulito);
+    expect(await archivio.leggiBlob(idBlob)).toBeNull();
+  });
+
+  it("senza niente in sospeso il ritentativo non inventa un gesto", async () => {
+    await monta();
+    let esito;
+    await act(async () => { esito = await canale.api.riprovaPuliziaGpx(); });
+    expect(esito.codice).toBe(CODICI.nessunGpx);
+  });
+
+  it("il ritentativo su un'altra bozza si rifiuta e non cancella niente", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await conGpx(archivio, false);
+    archivio.eliminaBlob = async () => { throw new Error("archivio non disponibile"); };
+    await act(async () => { await canale.api.applicaConservaGpx(); });
+
+    // Si cambia lavoro: quel che era in sospeso riguarda un'altra bozza.
+    await act(async () => canale.api.creaDaTour(ALTRO_TOUR));
+    await respiro();
+
+    let esito;
+    await act(async () => { esito = await canale.api.riprovaPuliziaGpx(); });
+    expect(esito.codice).toBe(CODICI.gpxAltraBozza);
+    expect(esito.idBlob).toBe(idBlob);
+  });
+});
+
+/* ================================================================== *
+ * 6.3N.2 — il ritentativo non cancella un file di nuovo riferito
+ * ================================================================== */
+
+/**
+ * Il difetto: «Riprendi la pulizia» si fidava dell'identità e basta.
+ *
+ * Dopo un `gpx-orfano-rimasto` il riferimento è uscito dal contenuto e il
+ * binario è rimasto nell'archivio: il sospeso ricorda quale cancellare. Ma la
+ * cronologia può rimetterlo dentro — basta ripristinare una revisione
+ * precedente alla pulizia — e quel ripristino **non cambia la sessione**, che
+ * è l'unica cosa che il ritentativo controllava. Premendo «Riprendi» si
+ * cancellava un file che la bozza aveva appena ripreso a citare: un record che
+ * punta al nulla, scritto da un gesto pensato per riparare.
+ *
+ * Il ritentativo deve **dimostrare** che il file è orfano — nel contenuto
+ * corrente e in quello sul disco — e rifiutare se non può.
+ */
+describe("il ritentativo della pulizia pretende che il file sia davvero orfano", () => {
+  const GPX = `<?xml version="1.0"?><gpx version="1.1"><trk><trkseg>
+<trkpt lat="40.9" lon="9.5"><ele>10</ele></trkpt>
+<trkpt lat="41.0" lon="9.7"><ele>80</ele></trkpt>
+</trkseg></trk></gpx>`;
+
+  const file = () => {
+    const b = new Blob([GPX], { type: "application/gpx+xml" });
+    Object.defineProperty(b, "name", { value: "prova.gpx" });
+    return b;
+  };
+
+  /** Bozza salvata con GPX e `conservaGpx` spento, più un orfano in sospeso. */
+  async function finoAllOrfano(archivio) {
+    await act(async () => canale.api.creaDaTour(TOUR));
+    await respiro();
+    await act(async () => canale.api.caricaGpx(file()));
+    await respiro();
+    await act(async () => canale.api.impostaConservaGpx(false));
+    await respiro();
+    await act(async () => canale.api.salva());
+    await respiro();
+    const media = await archivio.elencaMedia({ tipo: "gpx" });
+    const idBlob = media.at(-1).id;
+
+    const eliminaVero = archivio.eliminaBlob.bind(archivio);
+    archivio.eliminaBlob = async () => { throw new Error("archivio non disponibile"); };
+    let esito;
+    await act(async () => { esito = await canale.api.applicaConservaGpx(); });
+    expect(esito.codice).toBe(CODICI.gpxOrfanoRimasto);
+    archivio.eliminaBlob = eliminaVero;
+    return idBlob;
+  }
+
+  it("ripristinando una revisione che rimette lo stesso file, il ritentativo rifiuta", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await finoAllOrfano(archivio);
+
+    // La revisione che precede la pulizia porta ancora quel riferimento.
+    const conRiferimento = canale.api.revisioni().find((r) => r.ripristinabile);
+    expect(conRiferimento).toBeTruthy();
+    await act(async () => { await canale.api.ripristina(conRiferimento.n); });
+    await respiro();
+    expect(canale.api.contenuto.mappa.gpx?.idBlob).toBe(idBlob);
+
+    let esito;
+    await act(async () => { esito = await canale.api.riprovaPuliziaGpx(); });
+
+    expect(esito.codice).toBe(CODICI.gpxDiNuovoRiferito);
+    expect(esito.idBlob).toBe(idBlob);
+    // Il file c'è ancora: la bozza lo cita, e nessun gesto di riparazione lo tocca.
+    expect(await archivio.leggiBlob(idBlob)).toBeTruthy();
+  });
+
+  it("se il riferimento è tornato solo sul disco, il ritentativo rifiuta lo stesso", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await finoAllOrfano(archivio);
+
+    /*
+     * Il contenuto in memoria non cita più il file, ma il record persistito sì:
+     * è lo stato che si otterrebbe se un'altra scrittura avesse rimesso il
+     * riferimento sul disco. Guardare solo quel che si ha in mano non basta.
+     */
+    const [b] = await archivio.elenca({ categoria: "tour" });
+    const record = await archivio.leggi(b.id);
+    await archivio.salva({ ...record, mappa: { ...record.mappa, gpx: { idBlob, nome: "prova.gpx", byte: 1 } } });
+    expect(canale.api.contenuto.mappa.gpx).toBeNull();
+
+    let esito;
+    await act(async () => { esito = await canale.api.riprovaPuliziaGpx(); });
+
+    expect(esito.codice).toBe(CODICI.gpxDiNuovoRiferito);
+    expect(await archivio.leggiBlob(idBlob)).toBeTruthy();
+  });
+
+  it("se non si riesce a leggere il record non si cancella: chiuso in difetto", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await finoAllOrfano(archivio);
+    archivio.leggi = async () => { throw new Error("archivio non disponibile"); };
+
+    let esito;
+    await act(async () => { esito = await canale.api.riprovaPuliziaGpx(); });
+
+    expect(esito.codice).toBe(CODICI.gpxOrfanoNonDimostrabile);
+    expect(await archivio.leggiBlob(idBlob)).toBeTruthy();
+  });
+
+  it("il rifiuto non butta via il sospeso: tolto di nuovo il riferimento, si ripara", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await finoAllOrfano(archivio);
+
+    const conRiferimento = canale.api.revisioni().find((r) => r.ripristinabile);
+    await act(async () => { await canale.api.ripristina(conRiferimento.n); });
+    await respiro();
+    let primo;
+    await act(async () => { primo = await canale.api.riprovaPuliziaGpx(); });
+    expect(primo.codice).toBe(CODICI.gpxDiNuovoRiferito);
+
+    // Si torna sui propri passi: il riferimento esce di nuovo e si persiste.
+    await act(async () => canale.api.rimuoviGpx());
+    await respiro();
+    await act(async () => canale.api.salva());
+    await respiro();
+
+    let secondo;
+    await act(async () => { secondo = await canale.api.riprovaPuliziaGpx(); });
+    expect(secondo.codice).toBe(CODICI.gpxPulito);
+    expect(await archivio.leggiBlob(idBlob)).toBeNull();
+  });
+
+  it("l'orfano vero continua a ripararsi", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await finoAllOrfano(archivio);
+
+    let esito;
+    await act(async () => { esito = await canale.api.riprovaPuliziaGpx(); });
+
+    expect(esito.codice).toBe(CODICI.gpxPulito);
+    expect(esito.idBlob).toBe(idBlob);
+    expect(await archivio.leggiBlob(idBlob)).toBeNull();
+    const [b] = await archivio.elenca({ categoria: "tour" });
+    expect((await archivio.leggi(b.id)).mappa.gpx).toBeNull();
+  });
+});
+
+/* ================================================================== *
+ * 6.3N.3 — la corsa fra la cancellazione del binario e il ripristino
+ * ================================================================== */
+
+/**
+ * La finestra: fra la prova d'orfanità e la cancellazione vera.
+ *
+ * `provaCheSiaOrfano` dimostra che nessuno cita più quel file, poi si attende
+ * `archivio.eliminaBlob`. Quell'attesa non è istantanea, e durante l'attesa
+ * l'hook non tiene nessun blocco: un ripristino dalla cronologia può rimettere
+ * lo stesso `idBlob` nel contenuto e un salvataggio può portarlo sul disco
+ * **prima** che la cancellazione finisca. Il risultato è il danno peggiore
+ * possibile — un record persistito che cita un binario appena distrutto — e
+ * nasce proprio dal gesto che esiste per ripararlo.
+ *
+ * Resta valida la scelta editoriale già presa: una revisione ripristinata
+ * **dopo** una cancellazione conclusa può dichiarare `gpx-blob-assente`. Qui si
+ * parla d'altro: di una scrittura che si infila *mentre* la cancellazione è in
+ * volo.
+ */
+describe("niente si persiste mentre un binario sta per essere cancellato", () => {
+  const GPX = `<?xml version="1.0"?><gpx version="1.1"><trk><trkseg>
+<trkpt lat="40.9" lon="9.5"><ele>10</ele></trkpt>
+<trkpt lat="41.0" lon="9.7"><ele>80</ele></trkpt>
+</trkseg></trk></gpx>`;
+
+  const file = () => {
+    const b = new Blob([GPX], { type: "application/gpx+xml" });
+    Object.defineProperty(b, "name", { value: "prova.gpx" });
+    return b;
+  };
+
+  /** Un `eliminaBlob` che si sblocca quando lo decide la prova. */
+  function cancellazionePilotata(archivio) {
+    const vero = archivio.eliminaBlob.bind(archivio);
+    let apri = null;
+    let entrato = null;
+    const entrata = new Promise((r) => { entrato = r; });
+    archivio.eliminaBlob = async (id) => {
+      entrato();
+      await new Promise((r) => { apri = r; });
+      return vero(id);
+    };
+    return { entrata, rilascia: () => apri?.(), ripristina: () => { archivio.eliminaBlob = vero; } };
+  }
+
+  /** Bozza salvata con GPX, politica «elimina», e una pulizia già in sospeso. */
+  async function conPuliziaInSospeso(archivio) {
+    await act(async () => canale.api.creaDaTour(TOUR));
+    await respiro();
+    await act(async () => canale.api.caricaGpx(file()));
+    await respiro();
+    await act(async () => canale.api.impostaConservaGpx(false));
+    await respiro();
+    await act(async () => canale.api.salva());
+    await respiro();
+    const media = await archivio.elencaMedia({ tipo: "gpx" });
+    const idBlob = media.at(-1).id;
+
+    const vero = archivio.eliminaBlob.bind(archivio);
+    archivio.eliminaBlob = async () => { throw new Error("archivio non disponibile"); };
+    let esito;
+    await act(async () => { esito = await canale.api.applicaConservaGpx(); });
+    expect(esito.codice).toBe(CODICI.gpxOrfanoRimasto);
+    archivio.eliminaBlob = vero;
+    return idBlob;
+  }
+
+  /** Il record persistito, letto direttamente dall'archivio. */
+  async function recordSulDisco(archivio) {
+    const [b] = await archivio.elenca({ categoria: "tour" });
+    return b ? archivio.leggi(b.id) : null;
+  }
+
+  it("un ripristino che rimette quel file, mentre sparisce, riceve un conflitto", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await conPuliziaInSospeso(archivio);
+    const cancello = cancellazionePilotata(archivio);
+
+    // Il ritentativo parte: supera la prova d'orfanità e si ferma sul binario.
+    let ritentativo;
+    act(() => { ritentativo = canale.api.riprovaPuliziaGpx(); });
+    await cancello.entrata;
+    await respiro();
+
+    // Nella stessa bozza si ripristina la revisione che rimette quel file.
+    const rev = canale.api.revisioni().find((r) => r.ripristinabile);
+    let esitoRipristino;
+    await act(async () => { esitoRipristino = await canale.api.ripristina(rev.n); });
+    await respiro();
+
+    // Il ripristino è rifiutato, e lo dice.
+    expect(esitoRipristino.esito).toBe(ESITI.fallito);
+    expect(canale.api.esito.codice).toBe(CODICI.operazioneInConflitto);
+    // Il contenuto non è stato toccato: non cita il file che sta sparendo.
+    expect(canale.api.contenuto.mappa.gpx).toBeNull();
+
+    // Un salvataggio adesso non può portare sul disco quel che non c'è.
+    await act(async () => { await canale.api.salva(); });
+    await respiro();
+
+    let esitoRitentativo;
+    await act(async () => { cancello.rilascia(); esitoRitentativo = await ritentativo; });
+    await respiro();
+
+    expect(esitoRitentativo.codice).toBe(CODICI.gpxPulito);
+    expect(await archivio.leggiBlob(idBlob)).toBeNull();
+    // L'invariante: sul disco non resta un riferimento a un binario sparito.
+    expect((await recordSulDisco(archivio)).mappa?.gpx).toBeNull();
+  });
+
+  it("una revisione che non rimette quel file passa, anche durante la cancellazione", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await conPuliziaInSospeso(archivio);
+
+    // Una revisione in più, senza GPX e con un testo diverso: ripristinarla
+    // non rimette il file, quindi non c'è niente da proteggere.
+    await act(async () => canale.api.scriviEditoriale("claim", "Scritto dopo la pulizia."));
+    await respiro();
+    await act(async () => { await canale.api.salva(); });
+    await respiro();
+
+    /*
+     * La revisione si sceglie guardando che cosa contiene davvero, non la sua
+     * posizione: serve una ripristinabile il cui stato **non** citi quel file.
+     */
+    const persistito = await recordSulDisco(archivio);
+    const scelta = (persistito.versioni || [])
+      .filter((v) => v.dati && v.dati.mappa?.gpx?.idBlob !== idBlob)
+      .at(-1);
+    expect(scelta).toBeTruthy();
+
+    const cancello = cancellazionePilotata(archivio);
+    let ritentativo;
+    act(() => { ritentativo = canale.api.riprovaPuliziaGpx(); });
+    await cancello.entrata;
+    await respiro();
+
+    let esitoRipristino;
+    await act(async () => { esitoRipristino = await canale.api.ripristina(scelta.n); });
+    await respiro();
+
+    // Il blocco è preciso: riguarda il file, non il gesto.
+    expect(esitoRipristino.esito).toBe(ESITI.fatto);
+    expect(canale.api.contenuto.mappa.gpx).toBeNull();
+
+    await act(async () => { cancello.rilascia(); await ritentativo; });
+    await respiro();
+    expect(await archivio.leggiBlob(idBlob)).toBeNull();
+  });
+
+  it("finita la cancellazione il blocco si libera, e il ripristino torna quello di sempre", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await conPuliziaInSospeso(archivio);
+
+    let esito;
+    await act(async () => { esito = await canale.api.riprovaPuliziaGpx(); });
+    expect(esito.codice).toBe(CODICI.gpxPulito);
+
+    /*
+     * La scelta editoriale già presa resta: ripristinare **dopo** una
+     * cancellazione conclusa è permesso, e il ciclo GPX lo dichiara da sé.
+     */
+    const rev = canale.api.revisioni().find((r) => r.ripristinabile);
+    let esitoRipristino;
+    await act(async () => { esitoRipristino = await canale.api.ripristina(rev.n); });
+    await respiro();
+
+    expect(esitoRipristino.esito).toBe(ESITI.fatto);
+    expect(canale.api.contenuto.mappa.gpx?.idBlob).toBe(idBlob);
+    expect(canale.api.esitoGpx?.codice).toBe(CODICI.gpxBlobAssente);
+  });
+
+  it("una cancellazione fallita libera comunque il blocco", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await conPuliziaInSospeso(archivio);
+
+    const vero = archivio.eliminaBlob.bind(archivio);
+    archivio.eliminaBlob = async () => { throw new Error("archivio non disponibile"); };
+    let primo;
+    await act(async () => { primo = await canale.api.riprovaPuliziaGpx(); });
+    expect(primo.codice).toBe(CODICI.gpxOrfanoRimasto);
+
+    // Il blocco non è rimasto appeso: il ripristino passa di nuovo…
+    const rev = canale.api.revisioni().find((r) => r.ripristinabile);
+    let esitoRipristino;
+    await act(async () => { esitoRipristino = await canale.api.ripristina(rev.n); });
+    await respiro();
+    expect(esitoRipristino.esito).toBe(ESITI.fatto);
+
+    // …e il ritentativo resta possibile, tolto di nuovo il riferimento.
+    archivio.eliminaBlob = vero;
+    await act(async () => canale.api.rimuoviGpx());
+    await respiro();
+    await act(async () => { await canale.api.salva(); });
+    await respiro();
+    let secondo;
+    await act(async () => { secondo = await canale.api.riprovaPuliziaGpx(); });
+    expect(secondo.codice).toBe(CODICI.gpxPulito);
+    expect(await archivio.leggiBlob(idBlob)).toBeNull();
+  });
+
+  it("anche il percorso iniziale chiude la finestra", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    await act(async () => canale.api.creaDaTour(TOUR));
+    await respiro();
+    await act(async () => canale.api.caricaGpx(file()));
+    await respiro();
+    await act(async () => canale.api.impostaConservaGpx(false));
+    await respiro();
+    await act(async () => canale.api.salva());
+    await respiro();
+    const media = await archivio.elencaMedia({ tipo: "gpx" });
+    const idBlob = media.at(-1).id;
+    const cancello = cancellazionePilotata(archivio);
+
+    let pulizia;
+    act(() => { pulizia = canale.api.applicaConservaGpx(); });
+    await cancello.entrata;
+    await respiro();
+
+    const rev = canale.api.revisioni().find((r) => r.ripristinabile);
+    let esitoRipristino;
+    await act(async () => { esitoRipristino = await canale.api.ripristina(rev.n); });
+    await respiro();
+    expect(esitoRipristino.esito).toBe(ESITI.fallito);
+    expect(canale.api.esito.codice).toBe(CODICI.operazioneInConflitto);
+
+    let esitoPulizia;
+    await act(async () => { cancello.rilascia(); esitoPulizia = await pulizia; });
+    await respiro();
+
+    expect(esitoPulizia.codice).toBe(CODICI.gpxPulito);
+    expect(await archivio.leggiBlob(idBlob)).toBeNull();
+    expect((await recordSulDisco(archivio)).mappa?.gpx).toBeNull();
+  });
+
+  it("due pulizie concorrenti cancellano una volta sola", async () => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await conPuliziaInSospeso(archivio);
+
+    const cancello = cancellazionePilotata(archivio);
+    const pilotata = archivio.eliminaBlob;
+    let quante = 0;
+    archivio.eliminaBlob = async (id) => { quante += 1; return pilotata(id); };
+
+    let primo; let secondo;
+    act(() => { primo = canale.api.riprovaPuliziaGpx(); });
+    await cancello.entrata;
+    await respiro();
+    act(() => { secondo = canale.api.riprovaPuliziaGpx(); });
+    await respiro();
+
+    let e1; let e2;
+    await act(async () => { cancello.rilascia(); e1 = await primo; e2 = await secondo; });
+    await respiro();
+
+    // Una sola cancellazione: chi arriva secondo trova il blocco preso.
+    expect(quante).toBe(1);
+    expect(e1.codice).toBe(CODICI.gpxPulito);
+    expect(e2.codice).toBe(CODICI.operazioneInConflitto);
+    expect(await archivio.leggiBlob(idBlob)).toBeNull();
+  });
+});
+
+/* ================================================================== *
+ * 6.3N.3-bis — il confine fra la prova d'orfanità e il blocco
+ * ================================================================== */
+
+/**
+ * La domanda: un ripristino può infilarsi **dopo** l'ultimo controllo di
+ * `provaCheSiaOrfano` e **prima** che `cancellaBinario` prenda il blocco?
+ *
+ * Fra i due c'è una sola risoluzione di promessa — la prova ritorna, chi la
+ * attende riprende — quindi la finestra è larga quanto una manciata di
+ * microtask. Qui la si aggredisce nelle condizioni più favorevoli che esistano:
+ * la catena di ripristino **parte dentro** la lettura del record, senza essere
+ * attesa, così le sue continuazioni si accodano proprio in mezzo.
+ *
+ * Quel che si verifica non è il codice restituito: è lo **stato finale**. Sul
+ * disco non deve restare un record che cita un binario che non c'è più.
+ */
+describe("fra la prova d'orfanità e il blocco non entra una scrittura", () => {
+  const GPX = `<?xml version="1.0"?><gpx version="1.1"><trk><trkseg>
+<trkpt lat="40.9" lon="9.5"><ele>10</ele></trkpt>
+<trkpt lat="41.0" lon="9.7"><ele>80</ele></trkpt>
+</trkseg></trk></gpx>`;
+
+  const file = () => {
+    const b = new Blob([GPX], { type: "application/gpx+xml" });
+    Object.defineProperty(b, "name", { value: "prova.gpx" });
+    return b;
+  };
+
+  async function recordSulDisco(archivio) {
+    const [b] = await archivio.elenca({ categoria: "tour" });
+    return b ? archivio.leggi(b.id) : null;
+  }
+
+  async function bozzaConGpxDaEliminare(archivio) {
+    await act(async () => canale.api.creaDaTour(TOUR));
+    await respiro();
+    await act(async () => canale.api.caricaGpx(file()));
+    await respiro();
+    await act(async () => canale.api.impostaConservaGpx(false));
+    await respiro();
+    await act(async () => canale.api.salva());
+    await respiro();
+    const media = await archivio.elencaMedia({ tipo: "gpx" });
+    return media.at(-1).id;
+  }
+
+  /**
+   * Fa partire il ripristino **nell'istante** in cui la prova legge il record,
+   * senza attenderlo: è il modo di accodarne le continuazioni esattamente nella
+   * finestra che si vuole aggredire.
+   */
+  function ripristinoDopoLUltimoControllo(archivio, quale) {
+    const vero = archivio.leggi.bind(archivio);
+    let partito = false;
+    const risultato = { catena: null, battute: [] };
+    archivio.leggi = (id) => {
+      const p = Promise.resolve(vero(id));
+      if (!partito) {
+        partito = true;
+        /*
+         * L'ordine che si vuole ottenere, e che si ottiene:
+         *
+         *   1. `p` si risolve;
+         *   2. questa `then` — agganciata **prima** di quella della prova —
+         *      accoda una seconda battuta;
+         *   3. la prova riprende, fa il suo ultimo controllo sul contenuto,
+         *      ritorna `{ orfano: true }` e accoda la ripresa di chi l'attende;
+         *   4. la seconda battuta parte: è qui che comincia il ripristino,
+         *      cioè **dopo** l'ultimo controllo;
+         *   5. chi attendeva riprende e chiama `cancellaBinario`, che prende il
+         *      blocco in modo sincrono.
+         *
+         * Fra il 4 e il 5 c'è una battuta sola: è tutta la finestra che esiste.
+         */
+        p.then(() => {
+          risultato.battute.push("prova-ripresa");
+          Promise.resolve().then(() => {
+            risultato.battute.push("ripristino-avviato");
+            const rev = quale();
+            if (!rev) return;
+            risultato.catena = (async () => {
+              const esito = await canale.api.ripristina(rev.n);
+              const salvato = await canale.api.salva();
+              return { esito, salvato };
+            })();
+          });
+        });
+      }
+      return p;
+    };
+    return risultato;
+  }
+
+  it.each([
+    ["applicaConservaGpx", () => canale.api.applicaConservaGpx()],
+    ["riprovaPuliziaGpx", async () => {
+      // Si porta la pulizia in sospeso, poi si riprova.
+      return canale.api.riprovaPuliziaGpx();
+    }],
+  ])("%s: nessun record cita un binario cancellato", async (nome, avvia) => {
+    const archivio = creaArchivioMemoria();
+    await monta(archivio);
+    const idBlob = await bozzaConGpxDaEliminare(archivio);
+
+    if (nome === "riprovaPuliziaGpx") {
+      const vero = archivio.eliminaBlob.bind(archivio);
+      archivio.eliminaBlob = async () => { throw new Error("archivio non disponibile"); };
+      let primo;
+      await act(async () => { primo = await canale.api.applicaConservaGpx(); });
+      expect(primo.codice).toBe(CODICI.gpxOrfanoRimasto);
+      archivio.eliminaBlob = vero;
+    }
+
+    const conGpx = () => {
+      const r = canale.api.revisioni().find((x) => x.ripristinabile);
+      return r || null;
+    };
+    const corsa = ripristinoDopoLUltimoControllo(archivio, conGpx);
+
+    let esito;
+    await act(async () => { esito = await avvia(); });
+    await respiro();
+    if (corsa.catena) await act(async () => { await corsa.catena; });
+    await respiro();
+
+    const record = await recordSulDisco(archivio);
+    const binario = await archivio.leggiBlob(idBlob);
+
+    /*
+     * L'invariante, verificato sullo **stato**: o il binario c'è ancora, o il
+     * record non lo cita. Mai un riferimento a un file distrutto.
+     */
+    const dettaglio = corsa.catena ? await corsa.catena : null;
+
+    // La corsa è stata davvero corsa: la prova non passa per omissione.
+    expect(corsa.battute).toEqual(["prova-ripresa", "ripristino-avviato"]);
+    expect(corsa.catena).toBeTruthy();
+
+    // La pulizia arriva in fondo…
+    expect(esito.codice).toBe(CODICI.gpxPulito);
+    expect(binario).toBeNull();
+    // …e il ripristino, arrivato in quella battuta, trova il blocco.
+    expect(dettaglio.esito.esito).toBe(ESITI.fallito);
+
+    /*
+     * L'invariante, verificato sullo **stato** e non sui codici: sul disco non
+     * resta un riferimento a un binario che non c'è più.
+     */
+    expect(record?.mappa?.gpx ?? null).toBeNull();
+  });
+});

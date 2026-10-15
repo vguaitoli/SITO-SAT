@@ -82,7 +82,7 @@ function monta(esegui, attendiDisegno = subito, attendiPronto) {
       esegui: async (ctx) => {
         spia.ordine.push("esegui");
         spia.marcheViste.push(marca);
-        spia.chiamate.push({ cosa: ctx.cosa, ignoraAvvisi: ctx.ignoraAvvisi });
+        spia.chiamate.push({ cosa: ctx.cosa, conferma: ctx.conferma });
         spia.segnali.push(ctx.lavoro);
         return esegui(ctx, spia);
       },
@@ -157,7 +157,7 @@ describe("useLavoroExport", () => {
     await act(async () => spia.stato.chiedi("vista"));
     await assesta();
 
-    expect(spia.chiamate).toEqual([{ cosa: "vista", ignoraAvvisi: false }]);
+    expect(spia.chiamate).toEqual([{ cosa: "vista", conferma: null }]);
     expect(spia.stato.richiesta).toBeNull();
     expect(spia.stato.occupato).toBe(false);
   });
@@ -193,18 +193,22 @@ describe("useLavoroExport", () => {
   it("«Esporta comunque» completa e libera lo stato", async () => {
     let primo = true;
     const spia = monta(async () => {
-      if (primo) { primo = false; return { esito: "bloccato", soloAvvisi: true, controllo: { avvisi: [{ id: "a" }], errori: [] } }; }
+      if (primo) {
+        primo = false;
+        return { esito: "bloccato", soloAvvisi: true, impronta: "IMPRONTA-A", controllo: { avvisi: [{ id: "a" }], errori: [] } };
+      }
       return { esito: "fatto" };
     });
     await act(async () => spia.stato.chiedi("vista"));
     await assesta();
     expect(spia.stato.daConfermare).toBeTruthy();
+    expect(spia.stato.daConfermare.impronta).toBe("IMPRONTA-A");
 
-    // È la seconda richiesta, con gli avvisi accettati di proposito.
-    await act(async () => spia.stato.chiedi("vista", true));
+    // È la seconda richiesta, con la conferma **esatta** della verifica letta.
+    await act(async () => spia.stato.chiedi("vista", { impronta: "IMPRONTA-A" }));
     await assesta();
 
-    expect(spia.chiamate[1]).toEqual({ cosa: "vista", ignoraAvvisi: true });
+    expect(spia.chiamate[1]).toEqual({ cosa: "vista", conferma: { impronta: "IMPRONTA-A" } });
     expect(spia.stato.richiesta).toBeNull();
     expect(spia.stato.daConfermare).toBeNull();
     expect(spia.stato.occupato).toBe(false);
@@ -339,7 +343,7 @@ describe("useLavoroExport", () => {
     await act(async () => g.apriTutte());
     await assesta();
 
-    expect(spia.chiamate).toEqual([{ cosa: "pacchetto", ignoraAvvisi: false }]);
+    expect(spia.chiamate).toEqual([{ cosa: "pacchetto", conferma: null }]);
     expect(spia.stato.richiesta).toBeNull();
   });
 
@@ -683,7 +687,7 @@ describe("EsitoExport — collegamento fra pannello ed esportazione", () => {
     act(() => radice.render(
       <EsitoExport
         daConfermare={daConfermare}
-        chiedi={(cosa, ignoraAvvisi) => chiamate.push({ cosa, ignoraAvvisi })}
+        chiedi={(cosa, conferma) => chiamate.push({ cosa, conferma })}
         onChiudi={() => {}}
       />,
     ));
@@ -697,25 +701,49 @@ describe("EsitoExport — collegamento fra pannello ed esportazione", () => {
     act(() => b.dispatchEvent(new MouseEvent("click", { bubbles: true })));
   };
 
-  it("dopo un errore, «Riprova» NON ignora gli avvisi", () => {
+  it("dopo un errore, «Riprova» non porta nessuna conferma", () => {
     const chiamate = rendi({ tipo: "vista", esito: "errore", messaggio: "caduta" });
     premi("riprova");
-    expect(chiamate).toEqual([{ cosa: "vista", ignoraAvvisi: false }]);
+    expect(chiamate).toEqual([{ cosa: "vista", conferma: null }]);
   });
 
-  it("dopo un risultato incompleto, «Riprova» NON ignora gli avvisi", () => {
+  it("dopo un risultato incompleto, «Riprova» non porta nessuna conferma", () => {
     const chiamate = rendi({ tipo: "pacchetto", esito: "incompleto", mancanti: ["story"] });
     premi("riprova");
-    expect(chiamate).toEqual([{ cosa: "pacchetto", ignoraAvvisi: false }]);
+    expect(chiamate).toEqual([{ cosa: "pacchetto", conferma: null }]);
   });
 
-  it("con soli avvisi, «Esporta comunque» li ignora di proposito", () => {
+  it("con soli avvisi, «Esporta comunque» porta l'impronta letta", () => {
     const chiamate = rendi({
-      tipo: "vista", soloAvvisi: true,
+      tipo: "vista", soloAvvisi: true, impronta: "IMPRONTA-LETTA",
       controllo: { avvisi: [{ id: "a", messaggio: "La caption è vuota." }], errori: [] },
     });
     premi("esporta comunque");
-    expect(chiamate).toEqual([{ cosa: "vista", ignoraAvvisi: true }]);
+    // Non un `true`: l'impronta **esatta** della verifica che si aveva davanti.
+    expect(chiamate).toEqual([{ cosa: "vista", conferma: { impronta: "IMPRONTA-LETTA" } }]);
+  });
+
+  /**
+   * Senza impronta non si autorizza niente.
+   *
+   * Un pannello che mostra avvisi ma non porta l'impronta descrive una verifica
+   * che non si può identificare: premere «Esporta comunque» non deve
+   * trasformarsi in un permesso generico.
+   */
+  it("senza impronta, «Esporta comunque» non inventa una conferma", () => {
+    const chiamate = rendi({
+      tipo: "vista", soloAvvisi: true,
+      controllo: { avvisi: [{ id: "a", messaggio: "x" }], errori: [] },
+    });
+    premi("esporta comunque");
+    expect(chiamate).toEqual([{ cosa: "vista", conferma: null }]);
+  });
+
+  /** Tre gesti TOUR: il tipo arriva intero, non ridotto a «vista». */
+  it("un tipo diverso da «pacchetto» non viene appiattito", () => {
+    const chiamate = rendi({ tipo: "story", esito: "errore", messaggio: "x" });
+    premi("riprova");
+    expect(chiamate).toEqual([{ cosa: "story", conferma: null }]);
   });
 
   it("il ramo degli avvisi non offre un «Riprova» che ignori gli avvisi", () => {
@@ -744,14 +772,14 @@ describe("EsitoExport — collegamento fra pannello ed esportazione", () => {
   it("il pacchetto conserva il proprio tipo in entrambe le azioni", () => {
     const a = rendi({ tipo: "pacchetto", esito: "errore", messaggio: "x" });
     premi("riprova");
-    expect(a[0]).toEqual({ cosa: "pacchetto", ignoraAvvisi: false });
+    expect(a[0]).toEqual({ cosa: "pacchetto", conferma: null });
 
     const b = rendi({
-      tipo: "pacchetto", soloAvvisi: true,
+      tipo: "pacchetto", soloAvvisi: true, impronta: "IMPRONTA-PACCO",
       controllo: { avvisi: [{ id: "a", messaggio: "x" }], errori: [] },
     });
     premi("esporta comunque");
-    expect(b[0]).toEqual({ cosa: "pacchetto", ignoraAvvisi: true });
+    expect(b[0]).toEqual({ cosa: "pacchetto", conferma: { impronta: "IMPRONTA-PACCO" } });
   });
 });
 
@@ -759,14 +787,14 @@ describe("una retry che incontra avvisi nuovi torna a chiedere", () => {
   it("non cattura e non scarica: mostra la conferma", async () => {
     /*
      * Il caso che il difetto rendeva invisibile. Primo tentativo: guasto.
-     * «Riprova» riparte con `ignoraAvvisi` falso, il pre-flight trova un avviso
+     * «Riprova» riparte senza conferma, il pre-flight trova un avviso
      * comparso nel frattempo, e si torna al pannello di conferma — invece di
      * esportare di nascosto.
      */
     const visti = [];
     let giro = 0;
     const spia = monta(async (ctx) => {
-      visti.push(ctx.ignoraAvvisi);
+      visti.push(ctx.conferma);
       giro += 1;
       if (giro === 1) throw new Error("caduta della cattura");
       return {
@@ -779,19 +807,20 @@ describe("una retry che incontra avvisi nuovi torna a chiedere", () => {
     await assesta();
     expect(spia.stato.daConfermare).toMatchObject({ esito: "errore" });
 
-    // «Riprova»: come lo collega EsitoExport, senza ignorare gli avvisi.
-    await act(async () => spia.stato.chiedi("vista", false));
+    // «Riprova»: come lo collega EsitoExport, senza nessuna conferma.
+    await act(async () => spia.stato.chiedi("vista", null));
     await assesta();
 
-    expect(visti).toEqual([false, false]);
+    expect(visti).toEqual([null, null]);
     expect(spia.stato.daConfermare).toMatchObject({ soloAvvisi: true });
     expect(spia.stato.richiesta).toBeNull();
     expect(spia.stato.occupato).toBe(false);
 
-    // Solo ora, premendo il pulsante che lo dice, gli avvisi si superano.
-    await act(async () => spia.stato.chiedi("vista", true));
+    // Solo ora, premendo il pulsante che lo dice, e con l'impronta **di quella
+    // verifica**: non con un `true`, che autorizzerebbe qualunque avviso.
+    await act(async () => spia.stato.chiedi("vista", { impronta: "AVVISO-NUOVO" }));
     await assesta();
-    expect(visti).toEqual([false, false, true]);
+    expect(visti).toEqual([null, null, { impronta: "AVVISO-NUOVO" }]);
   });
 });
 
@@ -896,7 +925,7 @@ describe("attesa di prontezza", () => {
     await act(async () => spia.stato.chiedi("pacchetto", false));
     await assesta();
 
-    expect(spia.chiamate).toEqual([{ cosa: "pacchetto", ignoraAvvisi: false }]);
+    expect(spia.chiamate).toEqual([{ cosa: "pacchetto", conferma: null }]);
     expect(spia.stato.daConfermare).toBeNull();
   });
 
@@ -960,7 +989,7 @@ describe("attesa di prontezza", () => {
       await act(async () => spia.stato.chiedi("pacchetto", false));
       await assesta();
 
-      expect(spia.chiamate).toEqual([{ cosa: "pacchetto", ignoraAvvisi: false }]);
+      expect(spia.chiamate).toEqual([{ cosa: "pacchetto", conferma: null }]);
       expect(spia.stato.daConfermare).toBeNull();
     });
 
@@ -969,7 +998,7 @@ describe("attesa di prontezza", () => {
       await act(async () => spia.stato.chiedi("pacchetto"));
       await assesta();
 
-      expect(spia.chiamate).toEqual([{ cosa: "pacchetto", ignoraAvvisi: false }]);
+      expect(spia.chiamate).toEqual([{ cosa: "pacchetto", conferma: null }]);
       expect(spia.stato.daConfermare).toBeNull();
       expect(spia.stato.occupato).toBe(false);
     });

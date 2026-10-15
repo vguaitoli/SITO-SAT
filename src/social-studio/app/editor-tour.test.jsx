@@ -7,7 +7,7 @@ import { FornitoreArchivio } from "./ContestoArchivio";
 import { FornitoreTransizione } from "./transizione";
 import { creaArchivioMemoria } from "../fondamenta/archivio";
 import { contenutoVuoto } from "../fondamenta/schema";
-import { editorPerRubrica, statoRubrica } from "./registro-editor";
+import { editorDisponibile, editorPerRubrica, statoRubrica } from "./registro-editor";
 import { templateDisponibile } from "../design/registro-template";
 import { accendiAmbienteGrafico, spegniAmbienteGrafico } from "./ambiente-di-prova";
 
@@ -509,37 +509,50 @@ describe("chiudere l'editor è una transizione come le altre", () => {
  * ================================================================== */
 
 describe("l'editor diagnostico non abilita TOUR", () => {
-  it("non è nel registro, e la rubrica resta pianificata", async () => {
+  /**
+   * Da 6.3N i template ci sono, l'editor no.
+   *
+   * È la metà della verità che `registro-editor.js` fa rispettare senza essere
+   * stato toccato: pretende **entrambi** i lati, e con uno solo la rubrica
+   * resta `pianificata`. Registrare i template non apre nessuna porta.
+   */
+  it("ha i template ma non l'editor, e la rubrica resta pianificata", async () => {
     await monta();
     await creaDa(TOUR.slug);
 
     expect(editorPerRubrica("tour")).toBeNull();
+    expect(editorDisponibile("tour")).toBe(false);
     expect(statoRubrica("tour")).toBe("pianificata");
-    expect(templateDisponibile("tour", "post", "standard")).toBe(false);
-    expect(templateDisponibile("tour", "story", "standard")).toBe(false);
+    expect(templateDisponibile("tour", "post", "standard")).toBe(true);
+    expect(templateDisponibile("tour", "story", "standard")).toBe(true);
     // EVENTI non cambia: continua ad avere il suo editor.
     expect(statoRubrica("eventi")).toBe("disponibile");
     expect(editorPerRubrica("eventi")).toBeTruthy();
   });
 
   /**
-   * 6.3M collega media, GPX, anteprima, fonte, cronologia ed eliminazione.
-   * Quello che resta fuori resta fuori **davvero**: nessun pulsante di export,
-   * nessun PNG, nessun pacchetto. Il banco visivo sintetico ha i propri, e sta
-   * altrove.
+   * 6.3N aggiunge l'export, e lo aggiunge **qui**: nel banco diagnostico.
+   *
+   * Quel che resta fuori è lo Studio ordinario. I tre gesti esistono, la
+   * rubrica no: `editorPerRubrica("tour")` è ancora `null`, e da
+   * `/admin/social` a questa schermata non porta nessun flusso normale.
    */
-  it("l'editor collega il lavoro sulla bozza ma non esporta niente", async () => {
+  it("l'editor collega il lavoro sulla bozza e i tre gesti di export", async () => {
     await monta();
     await creaDa(TOUR.slug);
 
-    for (const parte of ["media", "gpx", "fonte", "cronologia", "anteprima-bozza"]) {
+    for (const parte of ["media", "gpx", "fonte", "cronologia", "anteprima-bozza", "export-tour"]) {
       expect(q(`[data-parte="${parte}"]`), parte).toBeTruthy();
     }
 
-    const etichette = qa("button").map((b) => (b.textContent || "").toLowerCase());
-    for (const parola of ["esporta", "png", "pacchetto", "scarica"]) {
-      expect(etichette.some((e) => e.includes(parola)), parola).toBe(false);
-    }
+    // I tre gesti, e soltanto quelli.
+    expect(qa("[data-export]").map((b) => b.dataset.export).sort()).toEqual([
+      "pacchetto",
+      "post",
+      "story",
+    ]);
+    // «Annulla» compare solo mentre un lavoro è in corso.
+    expect(q('[data-export="annulla"]')).toBeFalsy();
   });
 
   /** Le fotografie si disegnano da URL dell'archivio, mai da una chiave opaca. */

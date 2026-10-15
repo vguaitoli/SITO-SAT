@@ -386,13 +386,17 @@ describe("quale fotografia disegna ogni formato", () => {
  * ================================================================== */
 
 describe("TOUR resta pianificata", () => {
-  it("la rubrica è dichiarata, i template non sono registrati", () => {
+  it("la rubrica è dichiarata e i template sono registrati", () => {
     expect(CATEGORIE.tour.varianti).toContain("standard");
     expect(CATEGORIE.tour.formati).toEqual(["post", "story"]);
-    // Il prototipo esiste, il registro no: senza pre-flight TOUR la
-    // registrazione prometterebbe un'esportazione che non protegge nulla.
-    expect(templateDisponibile("tour", "post", "standard")).toBe(false);
-    expect(templateDisponibile("tour", "story", "standard")).toBe(false);
+    /*
+     * Da 6.3N i due template sono registrati: il pre-flight TOUR esiste, e la
+     * registrazione non promette più un'esportazione che non protegge nulla.
+     * La rubrica resta comunque `pianificata`, perché l'editor non è nel suo
+     * registro — «si può disegnare» non è «si può aprire».
+     */
+    expect(templateDisponibile("tour", "post", "standard")).toBe(true);
+    expect(templateDisponibile("tour", "story", "standard")).toBe(true);
   });
 
   it("le altre due varianti restano approvate e non implementate", () => {

@@ -130,7 +130,96 @@ export const CODICI = {
   gpxSuperato: "gpx-superato",
   conservaGpxAggiornata: "conserva-gpx-aggiornata",
   conservaGpxNonValida: "conserva-gpx-non-valida",
+  /*
+   * La pulizia dopo un pacchetto completato, che è l'unico momento in cui
+   * `conservaGpx` viene rispettata. Cinque esiti distinti, perché sono cinque
+   * situazioni diverse e appiattirle significherebbe dire una cosa per l'altra.
+   */
+  // `conservaGpx` è acceso: il file resta, ed è quel che si è chiesto.
+  gpxConservato: "gpx-conservato",
+  // Riferimento tolto, bozza persistita, binario eliminato: fatto tutto.
+  gpxPulito: "gpx-pulito",
+  /*
+   * La rimozione del riferimento non è arrivata sul disco. Il binario **non**
+   * si tocca: cancellarlo lascerebbe un record che punta a un file distrutto.
+   * L'export resta riuscito; è la pulizia a non essere completata.
+   */
+  gpxPuliziaNonPersistita: "gpx-pulizia-non-persistita",
+  /*
+   * Il contenuto è persistito senza riferimento, ma il binario non si è
+   * potuto cancellare. Non si ripete l'esportazione per un orfano: si dice
+   * che è rimasto.
+   */
+  gpxOrfanoRimasto: "gpx-orfano-rimasto",
+  /*
+   * Fatto tutto, ma l'elenco delle bozze è rimasto indietro.
+   *
+   * `scrivi` distingue il record scritto **e riletto** (`salvata`) da quello
+   * scritto, riletto e seguito da un `elenca` che ha rifiutato
+   * (`errore-elenco`). In tutti e due i casi il disco porta il contenuto senza
+   * riferimento, quindi il binario si può cancellare: trattarli allo stesso
+   * modo dei casi incerti conservava un blob ormai orfano, e non lo diceva.
+   */
+  gpxPulitoElencoIndietro: "gpx-pulito-elenco-indietro",
+  /*
+   * La pulizia riguardava un'altra bozza, un'altra sessione o un altro file.
+   *
+   * Fra il successo dello ZIP e la cancellazione del binario si può aprire,
+   * creare o ripristinare qualcos'altro: applicare la politica lì sopra
+   * cancellerebbe il file di un lavoro che non l'ha chiesto.
+   */
+  gpxAltraBozza: "gpx-altra-bozza",
+  /*
+   * Un'esportazione è in corso: questo gesto cambierebbe la bozza sotto la
+   * cattura. Vale fino alla fine dell'eventuale pulizia GPX, non fino al
+   * download dello ZIP.
+   */
+  exportInCorso: "export-in-corso",
+  /*
+   * Il file che si stava per cancellare è di nuovo citato.
+   *
+   * Fra un `gpx-orfano-rimasto` e il suo ritentativo può passare qualunque
+   * cosa, e la cronologia può rimettere quel riferimento nella bozza: a quel
+   * punto cancellarlo non ripara niente, crea il danno che la pulizia esiste
+   * per evitare. Il sospeso **resta**: tolto di nuovo il riferimento, si ripara.
+   */
+  gpxDiNuovoRiferito: "gpx-di-nuovo-riferito",
+  /*
+   * Non si è potuto **dimostrare** che il file sia orfano: l'archivio non ha
+   * risposto. Chiuso in difetto — un binario di troppo si recupera, un record
+   * che punta al nulla no.
+   */
+  gpxOrfanoNonDimostrabile: "gpx-orfano-non-dimostrabile",
 };
+
+/**
+ * Quando la rimozione del riferimento è **davvero** sul disco.
+ *
+ * `salvata` è il caso pieno. `errore-elenco` è il record scritto e riletto, con
+ * il solo `elenca` rifiutato: il contenuto persistito non cita più il GPX, e
+ * cancellarne il binario non può lasciare un riferimento appeso. Tutto il
+ * resto — scrittura fallita, rilettura non convalidata, scrittura superata — è
+ * incerto, e nell'incertezza il file non si tocca.
+ */
+const PERSISTENZA_CONFERMATA = new Set([CODICI.salvata, CODICI.erroreElenco]);
+
+/** A che punto si è fermata una pulizia rimasta a metà. */
+const FASI_PULIZIA = Object.freeze({ persistenza: "persistenza", binario: "binario" });
+
+/**
+ * Se la pulizia riguarda ancora lo stesso lavoro.
+ *
+ * Bozza, sessione e — quando lo si chiede — file. La sessione serve perché
+ * riaprire *la stessa* bozza ne comincia una nuova, con un contenuto che viene
+ * dal disco: l'id da solo non basta a dire che è lo stesso lavoro.
+ */
+function stessaIdentitaGpx(attesa, contenuto, sessione, idBlobOra) {
+  if (!attesa) return true;
+  if ((contenuto?.id ?? null) !== (attesa.id ?? null)) return false;
+  if (sessione !== attesa.sessione) return false;
+  if (idBlobOra !== null && (idBlobOra ?? null) !== (attesa.idBlob ?? null)) return false;
+  return true;
+}
 
 /**
  * Un `idBlob` è una **chiave opaca** di SocialStorage, non un modo per portarsi
@@ -330,6 +419,29 @@ export function useBozzaTour({ urlBase = "" } = {}) {
    * fallimento di un'altra.
    */
   const ultimaScritturaRif = useRef({ seq: 0, codice: null });
+  /**
+   * Una pulizia GPX rimasta a metà: `{ id, sessione, idBlob, fase }`.
+   *
+   * È l'unico modo per poterla riprendere. Dopo un `gpx-orfano-rimasto` il
+   * riferimento non è più nel contenuto, quindi nessun gesto ordinario
+   * saprebbe più quale binario cancellare.
+   */
+  const puliziaInSospesoRif = useRef(null);
+  /**
+   * Il binario che sta sparendo **adesso**: `{ id, idBlob }`, o `null`.
+   *
+   * Fra la prova d'orfanità e la fine di `eliminaBlob` c'è un'attesa, e durante
+   * quell'attesa l'hook non teneva niente. Un ripristino poteva rimettere lo
+   * stesso `idBlob` nel contenuto e un salvataggio portarlo sul disco **prima**
+   * che la cancellazione finisse: un record persistito che cita un file appena
+   * distrutto, prodotto dal gesto che esiste per riparare.
+   *
+   * Non è lo stesso caso di una revisione ripristinata **dopo** una
+   * cancellazione conclusa: quella è una scelta già presa, e dichiara
+   * `gpx-blob-assente`. Qui si tratta di una scrittura che si infila *mentre*
+   * il file sta sparendo, e che non deve arrivare al disco.
+   */
+  const cancellazioneBlobRif = useRef(null);
   /**
    * Un ripristino già costruito ma non ancora sul disco:
    * `{ id, n, sessione }`.
@@ -1213,6 +1325,23 @@ export function useBozzaTour({ urlBase = "" } = {}) {
       // Le stesse esclusioni del salvataggio: il ripristino è una scrittura.
       if (eliminazioneRif.current === base.id) fallisci(CODICI.operazioneInConflitto);
       if (scritturaRif.current) fallisci(CODICI.operazioneInConflitto);
+      /*
+       * E una in più, che riguarda solo questo gesto: se la revisione rimette
+       * il binario che sta sparendo proprio adesso, scriverla produrrebbe un
+       * record che cita un file distrutto un istante dopo. Si rifiuta con un
+       * esito esplicito, e il momento passa da sé: «riprova fra un istante» è
+       * letteralmente vero.
+       *
+       * Il controllo è sul **file**, non sul gesto né sulla bozza: una revisione
+       * che non lo rimette passa, e il ripristino dopo una cancellazione
+       * conclusa resta quello di sempre. Non si guarda di quale bozza sia la
+       * revisione perché la cosa che sta sparendo è il file: nessuno deve
+       * cominciare a citarlo mentre viene distrutto, chiunque sia.
+       */
+      const inCancellazione = cancellazioneBlobRif.current;
+      if (inCancellazione && dati?.mappa?.gpx?.idBlob === inCancellazione.idBlob) {
+        fallisci(CODICI.operazioneInConflitto);
+      }
 
       /*
        * Si preferisce il motore finché la revisione è ancora al suo posto; se il
@@ -1528,6 +1657,278 @@ export function useBozzaTour({ urlBase = "" } = {}) {
   );
 
   /* ================================================================ *
+   * La politica `conservaGpx`, applicata dopo il pacchetto
+   * ================================================================ */
+
+  /**
+   * Se questa bozza chiede che il GPX venga eliminato dopo il pacchetto.
+   *
+   * È una domanda pura: chi esporta la fa **prima** per sapere se il gesto
+   * richiede una bozza già salvata. Non tocca niente.
+   */
+  const richiedePuliziaGpx = useCallback(() => {
+    const c = contenutoRif.current;
+    return Boolean(c && c.mappa?.conservaGpx === false && c.mappa?.gpx?.idBlob);
+  }, []);
+
+  /**
+   * Dimostra che un binario non è più citato da nessuno.
+   *
+   * Due luoghi, perché sono due fatti diversi: il **contenuto corrente**, che è
+   * quello che l'utente ha davanti, e il **record persistito**, che è quello
+   * che si ritroverà riaprendo. Basta uno dei due a citarlo perché cancellarlo
+   * sia un danno invece di una riparazione.
+   *
+   * Se l'archivio non risponde non si deduce niente: non si può dimostrare che
+   * sia orfano, e nel dubbio il file resta. Un binario di troppo si recupera;
+   * un record che punta a un file distrutto no.
+   *
+   * @returns {Promise<{orfano: true}|{orfano: false, codice: string}>}
+   */
+  const provaCheSiaOrfano = useCallback(async (idBlob, idBozza) => {
+    if (contenutoRif.current?.mappa?.gpx?.idBlob === idBlob) {
+      return { orfano: false, codice: CODICI.gpxDiNuovoRiferito };
+    }
+    if (!idBozza) return { orfano: true };
+    let record;
+    try {
+      record = await archivio.leggi(idBozza);
+    } catch {
+      return { orfano: false, codice: CODICI.gpxOrfanoNonDimostrabile };
+    }
+    // Il record sparito non cita più niente: la bozza non c'è, il file è orfano.
+    if (record && record.mappa?.gpx?.idBlob === idBlob) {
+      return { orfano: false, codice: CODICI.gpxDiNuovoRiferito };
+    }
+    // Una seconda lettura del contenuto: `leggi` è un'attesa come le altre.
+    if (contenutoRif.current?.mappa?.gpx?.idBlob === idBlob) {
+      return { orfano: false, codice: CODICI.gpxDiNuovoRiferito };
+    }
+    return { orfano: true };
+  }, [archivio]);
+
+  /**
+   * Applica `conservaGpx` dopo un pacchetto **completato**.
+   *
+   * `mappa.conservaGpx` è un'intenzione editoriale scritta nella bozza; questo
+   * è il momento in cui viene rispettata, e l'unico: un singolo Post o una
+   * singola Story non attivano nessuna pulizia, e nemmeno un export bloccato,
+   * annullato, non pronto o fallito. Chi chiama lo sa, e chiama solo dopo che
+   * lo ZIP è uscito.
+   *
+   * ## L'ordine non è negoziabile
+   *
+   * 1. si conserva l'id del binario da eliminare;
+   * 2. si toglie il riferimento dal contenuto — passando da `rimuoviGpx`, che è
+   *    già il gesto che invalida le letture in volo e azzera la geometria;
+   * 3. si **persiste**, con le normali regole di scrittura e di Version
+   *    History: il salvataggio ordinario, gli stessi interblocchi, la stessa
+   *    revisione;
+   * 4. **solo dopo** una persistenza confermata si cancella il binario.
+   *
+   * Cancellare prima lascerebbe, davanti a una scrittura fallita, un record
+   * che riferisce un file già distrutto — cioè il guasto peggiore: silenzioso,
+   * e scoperto solo riaprendo la bozza.
+   *
+   * ## Fallimenti parziali
+   *
+   * Se la persistenza non è confermata il binario resta dov'è e si riporta il
+   * codice specifico del ciclo di scrittura: l'export **non** diventa fallito,
+   * perché non lo è. Se la persistenza riesce e la cancellazione no, il
+   * contenuto resta senza riferimento e si dichiara l'orfano invece di
+   * ripetere un'intera esportazione.
+   *
+   * Una revisione può ancora portare il vecchio riferimento: ripristinandola
+   * dopo la cancellazione, il ciclo GPX risponde `gpx-blob-assente` da sé. Non
+   * si ricrea un file immaginario e non si cancella la revisione.
+   *
+   * @returns {Promise<{codice: string, idBlob?: string, codiceScrittura?: string}>}
+   */
+  /**
+   * Cancella il binario tenendo il blocco, e lo rilascia comunque vada.
+   *
+   * Il blocco si prende **prima** dell'attesa e si rilascia nel `finally`: dopo
+   * un fallimento l'interfaccia non deve restare bloccata, e il ritentativo
+   * deve restare possibile. È anche ciò che rende due pulizie concorrenti
+   * sulla stessa bozza una sola: chi arriva secondo lo trova preso.
+   *
+   * @returns {Promise<{fatto: true}|{fatto: false, codice: string}>}
+   */
+  const cancellaSeOrfano = useCallback(async (idBlob, idBozza) => {
+    if (cancellazioneBlobRif.current) {
+      return { fatto: false, codice: CODICI.operazioneInConflitto };
+    }
+    /*
+     * Il blocco si prende **prima** della prova, non fra la prova e la
+     * cancellazione.
+     *
+     * Prendendolo dopo restava una finestra larga una battuta di microtask: la
+     * prova ritorna `{ orfano: true }` e accoda la ripresa di chi l'attende, e
+     * in quella battuta un ripristino già avviato può arrivare a scrivere. È
+     * stata riprodotta, non dedotta — ripristino «fatto», binario cancellato,
+     * record che lo cita ancora. Una guardia che vale fino a un istante prima
+     * della decisione non è una guardia.
+     *
+     * Sotto il blocco ci stanno **entrambi** i passi: dimostrare che il file è
+     * orfano e distruggerlo sono una cosa sola, perché fra i due non deve
+     * poter cambiare niente.
+     */
+    cancellazioneBlobRif.current = { id: idBozza ?? null, idBlob };
+    try {
+      const prova = await provaCheSiaOrfano(idBlob, idBozza);
+      if (!prova.orfano) return { fatto: false, codice: prova.codice };
+      try {
+        await archivio.eliminaBlob(idBlob);
+      } catch {
+        return { fatto: false, codice: CODICI.gpxOrfanoRimasto };
+      }
+      return { fatto: true };
+    } finally {
+      // Sempre: il blocco lo rilascia l'operazione che l'ha preso.
+      if (cancellazioneBlobRif.current?.idBlob === idBlob) cancellazioneBlobRif.current = null;
+    }
+  }, [archivio, provaCheSiaOrfano]);
+
+  const applicaConservaGpx = useCallback(async (attesa = null) => {
+    const corrente = contenutoRif.current;
+    if (!corrente) return { codice: CODICI.nessunaBozza };
+
+    const idBlob = corrente.mappa?.gpx?.idBlob;
+    /*
+     * L'identità **prima** di qualunque scrittura.
+     *
+     * Chi ha prodotto lo ZIP dichiara a quale bozza, sessione e file si
+     * riferiva la politica. Se adesso è aperto altro, la pulizia non è più la
+     * sua: si dice, e non si tocca niente.
+     */
+    if (attesa && !stessaIdentitaGpx(attesa, corrente, sessioneRif.current, idBlob)) {
+      return { codice: CODICI.gpxAltraBozza, idBlob: attesa.idBlob ?? null };
+    }
+
+    if (corrente.mappa?.conservaGpx !== false) return { codice: CODICI.gpxConservato };
+    // Niente da pulire non è un fallimento: è un gesto che non ha oggetto.
+    if (!idBlob) return { codice: CODICI.nessunGpx };
+
+    /*
+     * La volontà di eliminare dev'essere già sul disco. Con lavoro non salvato
+     * si rifiuta: salvare qui dentro significherebbe persistere, di nascosto,
+     * modifiche che nessuno ha chiesto di persistere.
+     */
+    if (sporcoRif.current) return { codice: CODICI.modificheNonSalvate };
+
+    // Gli stessi interblocchi per id di salvataggio, apertura ed eliminazione.
+    const id = corrente.id ?? null;
+    if (id && (scritturaIdRif.current === id || aperturaIdRif.current === id || eliminazioneRif.current === id)) {
+      return { codice: CODICI.operazioneInConflitto };
+    }
+
+    const identita = { id, sessione: sessioneRif.current, idBlob };
+
+    // 2. il riferimento esce dal contenuto, con il gesto che già esiste.
+    rimuoviGpx();
+
+    // 3. si persiste, con le regole di sempre.
+    const salvato = await salva();
+    const codiceScrittura = ultimaScritturaRif.current.codice;
+
+    /*
+     * L'identità **di nuovo**, dopo l'attesa.
+     *
+     * `salva()` è un'attesa come le altre, e in mezzo si può aprire un'altra
+     * bozza. Da qui in poi si sta per cancellare un binario: farlo sulla base
+     * di un controllo fatto prima dell'attesa significherebbe cancellare il
+     * file di un lavoro che non l'ha chiesto.
+     */
+    if (!stessaIdentitaGpx(identita, contenutoRif.current, sessioneRif.current, null)) {
+      puliziaInSospesoRif.current = { ...identita, fase: FASI_PULIZIA.persistenza };
+      return { codice: CODICI.gpxAltraBozza, idBlob };
+    }
+
+    if (!salvato || !PERSISTENZA_CONFERMATA.has(codiceScrittura)) {
+      puliziaInSospesoRif.current = { ...identita, fase: FASI_PULIZIA.persistenza };
+      return { codice: CODICI.gpxPuliziaNonPersistita, idBlob, codiceScrittura };
+    }
+
+    /*
+     * 4. la prova che il file sia davvero orfano e la sua distruzione, sotto un
+     *    blocco solo: fra «è orfano» e «non c'è più» non deve entrare niente.
+     */
+    const cancellata = await cancellaSeOrfano(idBlob, id);
+    if (!cancellata.fatto) {
+      puliziaInSospesoRif.current = { ...identita, fase: FASI_PULIZIA.binario };
+      return { codice: cancellata.codice, idBlob, codiceScrittura };
+    }
+    puliziaInSospesoRif.current = null;
+    const codice = codiceScrittura === CODICI.salvata
+      ? CODICI.gpxPulito
+      : CODICI.gpxPulitoElencoIndietro;
+    return { codice, idBlob, codiceScrittura };
+  }, [rimuoviGpx, salva, cancellaSeOrfano]);
+
+  /**
+   * L'identità a cui una pulizia si riferisce, letta adesso.
+   *
+   * Chi possiede la bozza la cattura al successo dello ZIP e la ripassa a
+   * `applicaConservaGpx`: è così che la politica resta legata al pacchetto che
+   * l'ha originata invece che a qualunque cosa sia aperta quando gira.
+   */
+  const identitaGpx = useCallback(() => {
+    const c = contenutoRif.current;
+    if (!c) return null;
+    return { id: c.id ?? null, sessione: sessioneRif.current, idBlob: c.mappa?.gpx?.idBlob ?? null };
+  }, []);
+
+  /**
+   * Riprende una pulizia rimasta a metà.
+   *
+   * Senza, un `gpx-pulizia-non-persistita` lasciava la bozza con il
+   * riferimento tolto **ma non salvato**, e un `gpx-orfano-rimasto` lasciava un
+   * binario che nessun gesto poteva più raggiungere — il riferimento non c'è
+   * più, quindi `applicaConservaGpx` risponderebbe «niente da pulire». Il
+   * sospeso si ricorda, e lo si può chiudere quando l'archivio torna a
+   * rispondere.
+   *
+   * Vale solo per la bozza e la sessione che l'hanno lasciato in sospeso: un
+   * ritentativo su altro lavoro è lo stesso errore di prima, più tardi.
+   */
+  const riprovaPuliziaGpx = useCallback(async () => {
+    const sospeso = puliziaInSospesoRif.current;
+    if (!sospeso) return { codice: CODICI.nessunGpx };
+
+    if ((contenutoRif.current?.id ?? null) !== sospeso.id || sessioneRif.current !== sospeso.sessione) {
+      return { codice: CODICI.gpxAltraBozza, idBlob: sospeso.idBlob };
+    }
+
+    if (sospeso.fase === FASI_PULIZIA.persistenza) {
+      const salvato = await salva();
+      const codiceScrittura = ultimaScritturaRif.current.codice;
+      if ((contenutoRif.current?.id ?? null) !== sospeso.id || sessioneRif.current !== sospeso.sessione) {
+        return { codice: CODICI.gpxAltraBozza, idBlob: sospeso.idBlob };
+      }
+      if (!salvato || !PERSISTENZA_CONFERMATA.has(codiceScrittura)) {
+        return { codice: CODICI.gpxPuliziaNonPersistita, idBlob: sospeso.idBlob, codiceScrittura };
+      }
+      sospeso.fase = FASI_PULIZIA.binario;
+      sospeso.codiceScrittura = codiceScrittura;
+    }
+
+    /*
+     * Fra l'orfano e il suo ritentativo passa tempo d'utente: un ripristino
+     * dalla cronologia può aver rimesso quel riferimento nella bozza, e il
+     * ripristino **non cambia la sessione**, che è l'unica cosa controllata
+     * fin qui. Prima di cancellare si dimostra che il file è ancora orfano.
+     *
+     * Il sospeso non si butta via quando il rifiuto è questo: se il
+     * riferimento esce di nuovo e si persiste, la riparazione è ancora lì.
+     */
+    const cancellata = await cancellaSeOrfano(sospeso.idBlob, sospeso.id);
+    if (!cancellata.fatto) return { codice: cancellata.codice, idBlob: sospeso.idBlob };
+
+    puliziaInSospesoRif.current = null;
+    return { codice: CODICI.gpxPulito, idBlob: sospeso.idBlob };
+  }, [salva, cancellaSeOrfano]);
+
+  /* ================================================================ *
    * La protezione del lavoro non salvato
    * ================================================================ */
 
@@ -1612,6 +2013,10 @@ export function useBozzaTour({ urlBase = "" } = {}) {
     ricaricaGpx,
     rimuoviGpx,
     impostaConservaGpx,
+    richiedePuliziaGpx,
+    applicaConservaGpx,
+    identitaGpx,
+    riprovaPuliziaGpx,
     ricarica,
   };
 }

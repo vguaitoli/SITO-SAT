@@ -512,11 +512,13 @@ describe("gli errori non si confermano", () => {
 });
 
 describe("il banco non abilita TOUR", () => {
-  it("il pannello riporta il pre-flight specifico, e i registri restano vuoti", async () => {
+  it("il pannello riporta il pre-flight specifico, e la rubrica resta chiusa", async () => {
     await pronte();
     expect(messaggio()).toMatch(/pre-flight tour: \d+ controlli passati/i);
-    expect(templateDisponibile("tour", "post", "standard")).toBe(false);
-    expect(templateDisponibile("tour", "story", "standard")).toBe(false);
+    // Da 6.3N i template sono registrati: è l'editor a mancare, ed è quello
+    // che tiene la rubrica fuori dallo Studio.
+    expect(templateDisponibile("tour", "post", "standard")).toBe(true);
+    expect(templateDisponibile("tour", "story", "standard")).toBe(true);
     expect(statoRubrica("tour")).toBe("pianificata");
   });
 });

@@ -15,25 +15,31 @@ import { CATEGORIE, ELENCO_CATEGORIE, formatoValido, varianteValida } from "./ca
  *
  * La distinzione che questi test difendono è una sola: `categorie.js` dichiara
  * ventidue varianti su otto rubriche — il piano editoriale — e di template
- * costruiti ce ne sono tre. Confondere le due cose significa lasciar partire
+ * costruiti ce ne sono cinque. Confondere le due cose significa lasciar partire
  * un'esportazione per cui nessuno ha scritto un renderer.
+ *
+ * Da 6.3N ci sono anche i due TOUR. La verità nuova è che TOUR ha i template e
+ * **non** ha l'editor registrato: «si può disegnare» non è «si può aprire», e
+ * la seconda metà la verifica `app/registro-editor.test.jsx`.
  */
 
 describe("registro dei template", () => {
-  it("contiene esattamente le tre combinazioni EVENTI reali", () => {
+  it("contiene esattamente le cinque combinazioni reali", () => {
     expect(COMBINAZIONI_IMPLEMENTATE).toEqual([
       { categoria: "eventi", formato: "post", variante: "standard" },
       { categoria: "eventi", formato: "story", variante: "standard" },
       { categoria: "eventi", formato: "carosello", variante: "standard" },
+      { categoria: "tour", formato: "post", variante: "standard" },
+      { categoria: "tour", formato: "story", variante: "standard" },
     ]);
     for (const c of COMBINAZIONI_IMPLEMENTATE) {
       expect(templateDisponibile(c.categoria, c.formato, c.variante)).toBe(true);
     }
   });
 
-  it("nessuna delle altre sette rubriche risulta implementata", () => {
-    const altre = ELENCO_CATEGORIE.filter((c) => c.id !== "eventi");
-    expect(altre).toHaveLength(7);
+  it("nessuna delle altre sei rubriche risulta implementata", () => {
+    const altre = ELENCO_CATEGORIE.filter((c) => c.id !== "eventi" && c.id !== "tour");
+    expect(altre).toHaveLength(6);
     for (const c of altre) {
       expect(rubricaImplementata(c.id)).toBe(false);
       expect(formatiImplementati(c.id)).toEqual([]);
@@ -77,16 +83,20 @@ describe("registro dei template", () => {
   });
 
   it("richiediTemplate fallisce con un messaggio che si legge", () => {
-    expect(() => richiediTemplate("tour", "post", "standard")).toThrow(
-      /Nessun template implementato per «tour\/post\/standard»/,
+    expect(() => richiediTemplate("guide", "post", "standard")).toThrow(
+      /Nessun template implementato per «guide\/post\/standard»/,
     );
     // Il messaggio dice anche quali esistono: «non trovato» da solo non aiuta.
-    expect(() => richiediTemplate("tour", "post", "standard")).toThrow(
+    expect(() => richiediTemplate("guide", "post", "standard")).toThrow(
       /eventi\/post\/standard/,
     );
     expect(() => richiediTemplate("eventi", "post", "locandina")).toThrow(/locandina/);
+    // Una variante TOUR prevista dal piano ma senza renderer non passa.
+    expect(() => richiediTemplate("tour", "post", "editoriale")).toThrow(/editoriale/);
     // E quelle vere non lanciano.
     expect(richiediTemplate("eventi", "carosello", "standard")).toBe("eventi/carosello/standard");
+    expect(richiediTemplate("tour", "post", "standard")).toBe("tour/post/standard");
+    expect(richiediTemplate("tour", "story", "standard")).toBe("tour/story/standard");
   });
 
   it("una combinazione dichiarata due volte viene rifiutata", () => {
@@ -162,15 +172,16 @@ describe("registro dei template", () => {
 
   it("nessuno può allungare o accorciare l'elenco", () => {
     const quanti = COMBINAZIONI_IMPLEMENTATE.length;
-    expect(() => COMBINAZIONI_IMPLEMENTATE.push({ categoria: "tour", formato: "post", variante: "standard" })).toThrow(TypeError);
+    expect(() => COMBINAZIONI_IMPLEMENTATE.push({ categoria: "guide", formato: "post", variante: "standard" })).toThrow(TypeError);
     expect(() => COMBINAZIONI_IMPLEMENTATE.splice(0, 1)).toThrow(TypeError);
-    expect(() => { COMBINAZIONI_IMPLEMENTATE[0] = { categoria: "tour" }; }).toThrow(TypeError);
+    expect(() => { COMBINAZIONI_IMPLEMENTATE[0] = { categoria: "guide" }; }).toThrow(TypeError);
     expect(() => { COMBINAZIONI_IMPLEMENTATE.length = 0; }).toThrow(TypeError);
     expect(COMBINAZIONI_IMPLEMENTATE).toHaveLength(quanti);
     // E il comportamento non si è mosso di un millimetro.
-    expect(templateDisponibile("tour", "post", "standard")).toBe(false);
+    expect(templateDisponibile("guide", "post", "standard")).toBe(false);
     expect(templateDisponibile("eventi", "post", "standard")).toBe(true);
-    expect(formatiImplementati("tour")).toEqual([]);
+    expect(templateDisponibile("tour", "post", "standard")).toBe(true);
+    expect(formatiImplementati("guide")).toEqual([]);
   });
 
   it("l'elenco pubblico è lo stesso oggetto che il registro usa", () => {
@@ -179,6 +190,42 @@ describe("registro dei template", () => {
     for (const c of COMBINAZIONI_IMPLEMENTATE) {
       expect(templateDisponibile(c.categoria, c.formato, c.variante)).toBe(true);
     }
-    expect(COMBINAZIONI_IMPLEMENTATE).toHaveLength(3);
+    expect(COMBINAZIONI_IMPLEMENTATE).toHaveLength(5);
+  });
+
+  /* ---------------------------------------------------------------- *
+   * 6.3N — TOUR ha i template, e soltanto quelli che esistono
+   * ---------------------------------------------------------------- */
+
+  it("TOUR è implementata nei due formati che ha davvero", () => {
+    expect(rubricaImplementata("tour")).toBe(true);
+    expect(templateDisponibile("tour", "post", "standard")).toBe(true);
+    expect(templateDisponibile("tour", "story", "standard")).toBe(true);
+    expect(formatiImplementati("tour")).toEqual(["post", "story"]);
+    expect(variantiImplementate("tour", "post")).toEqual(["standard"]);
+    expect(variantiImplementate("tour", "story")).toEqual(["standard"]);
+  });
+
+  it("TOUR non ha carosello, e il registro non se lo inventa", () => {
+    // `categorie.js` non prevede nemmeno il formato: il registro lo rifiuta
+    // alla costruzione, e la domanda diretta risponde no.
+    expect(CATEGORIE.tour.formati).toEqual(["post", "story"]);
+    expect(templateDisponibile("tour", "carosello", "standard")).toBe(false);
+    expect(variantiImplementate("tour", "carosello")).toEqual([]);
+  });
+
+  it("le varianti TOUR previste ma non costruite restano indisponibili", () => {
+    /*
+     * `editoriale` e `griglia-dati` sono nel piano editoriale di TOUR, come
+     * `locandina` per EVENTI: approvate, non costruite. Registrarle
+     * significherebbe promettere un renderer che non c'è.
+     */
+    expect(CATEGORIE.tour.varianti).toContain("editoriale");
+    expect(CATEGORIE.tour.varianti).toContain("griglia-dati");
+    for (const variante of ["editoriale", "griglia-dati"]) {
+      for (const formato of CATEGORIE.tour.formati) {
+        expect(templateDisponibile("tour", formato, variante)).toBe(false);
+      }
+    }
   });
 });
