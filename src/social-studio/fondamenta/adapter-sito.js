@@ -1,4 +1,5 @@
 import { VERSIONE_SCHEMA } from "./schema";
+import { editorialeIniziale } from "./preset-eventi";
 
 /**
  * Lettura dei dati dal sito.
@@ -104,6 +105,9 @@ export function daEvento(evento, { tourGroup, urlBase = "", whatsapp = "" } = {}
       descrizione: evento.descrizione || "",
       whatsapp,
       cta: "Scrivici per prenotare",
+      // I testi scelti per questo evento, se ci sono, prendono il posto di
+      // quelli ricavati dalla pagina.
+      ...editorialeIniziale(evento.slug),
     },
   };
 }

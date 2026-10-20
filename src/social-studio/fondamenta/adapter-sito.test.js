@@ -56,6 +56,24 @@ describe("daEvento", () => {
     expect(fattuali).not.toHaveProperty("claim");
   });
 
+  it("usa i testi scelti per l'evento quando ne ha un preset", () => {
+    const { editoriale } = daEvento(
+      { ...EVENTO, slug: "tour-immacolata-ineos-grenadier-2026", subtitle: "Dedicato a INEOS Grenadier" },
+      OPZIONI,
+    );
+    expect(editoriale.claim).toBe("Un tour tra natura, storia e tradizioni");
+    expect(editoriale.fraseNumeri).toBe("Da Abbasanta a Orgosolo in cinque giorni");
+    expect(editoriale.cta).toBe("Iscrizioni aperte · posti limitati");
+    expect(editoriale.caption.lunghezza).toBe("storytelling");
+  });
+
+  it("senza preset ricava i testi dalla pagina", () => {
+    const { editoriale } = daEvento(EVENTO, OPZIONI);
+    expect(editoriale.titoloBreve).toBe("La Via dei Giganti");
+    expect(editoriale.cta).toBe("Scrivici per prenotare");
+    expect(editoriale).not.toHaveProperty("caption");
+  });
+
   it("marca l'origine dei dati importati", () => {
     const { fattuali } = daEvento(EVENTO, OPZIONI);
     expect(fattuali.origine.prezzo).toBe("sito");
