@@ -82,9 +82,11 @@ describe("all'editor TOUR ci si arriva solo con un gesto esplicito", () => {
     await monta(<AccessoEditorTour />);
     expect(testo()).toMatch(/apri l'editor tour/i);
     expect(contenitore.querySelector('[data-editor="tour"]')).toBeFalsy();
-    // Nessuna registrazione: la rubrica resta pianificata.
-    expect(statoRubrica("tour")).toBe("pianificata");
-    expect(editorPerRubrica("tour")).toBeNull();
+    // Il banco non tocca il registro: TOUR è disponibile per conto suo, dal
+    // 6.3O, con l'ingresso ordinario — non con questo guscio.
+    expect(statoRubrica("tour")).toBe("disponibile");
+    expect(editorPerRubrica("tour")).toBeTruthy();
+    expect(editorPerRubrica("tour")).not.toBe(AccessoEditorTour);
   });
 
   it("aperto monta l'editor con i tour del sito", async () => {

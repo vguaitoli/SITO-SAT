@@ -4,7 +4,13 @@ import { act } from "react-dom/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useBozzaTour, CODICI } from "./useBozzaTour";
 import { FornitoreArchivio } from "./ContestoArchivio";
-import { FornitoreTransizione, ESITI } from "./transizione";
+import {
+  FornitoreTransizione,
+  ESITI,
+  guardieOccupate,
+  guardieSporche,
+  useGuardieOccupate,
+} from "./transizione";
 import { creaArchivioMemoria } from "../fondamenta/archivio";
 import { contenutoVuoto } from "../fondamenta/schema";
 import { editorPerRubrica, statoRubrica } from "./registro-editor";
@@ -665,10 +671,10 @@ describe("corse asincrone", () => {
   });
 });
 
-describe("TOUR resta chiusa", () => {
-  it("i registri veri non la rendono disponibile", () => {
-    expect(statoRubrica("tour")).toBe("pianificata");
-    expect(editorPerRubrica("tour")).toBeNull();
+describe("TOUR nei registri veri", () => {
+  it("è disponibile: l'hook non la apre da solo, la apre il registro degli editor", () => {
+    expect(statoRubrica("tour")).toBe("disponibile");
+    expect(editorPerRubrica("tour")).toBeTruthy();
   });
 });
 
@@ -6117,5 +6123,345 @@ describe("fra la prova d'orfanità e il blocco non entra una scrittura", () => {
      * resta un riferimento a un binario che non c'è più.
      */
     expect(record?.mappa?.gpx ?? null).toBeNull();
+  });
+});
+
+/* ================================================================== *
+ * La guardia dice anche quando l'hook sta facendo un'operazione esclusiva
+ * ================================================================== */
+
+/**
+ * «Sporco» e «occupato» non sono la stessa cosa: una bozza salvata è pulita e la
+ * sua scrittura può essere ancora in volo. L'hook dichiara occupato quando uno
+ * dei suoi blocchi è preso — una scrittura, un'eliminazione, la cancellazione
+ * di un binario — e **non** quando ricostruisce da solo la traccia GPX dopo
+ * un'apertura, che non scrive niente e non deve rendere inutilizzabile lo Studio.
+ */
+describe("la guardia dichiara le operazioni esclusive dell'hook", () => {
+  it("una bozza solo sporca, senza nessuna operazione, non è occupata", async () => {
+    await monta();
+    await act(async () => canale.api.creaDaTour(TOUR));
+    await act(async () => canale.api.scriviEditoriale("claim", "Lavoro in corso"));
+
+    expect(guardieSporche()).toHaveLength(1);
+    expect(guardieOccupate()).toHaveLength(0);
+  });
+
+  it("un salvataggio in volo occupa la guardia, e a scrittura finita la libera", async () => {
+    const pilot = archivioPilotabile();
+    await monta(pilot.archivio);
+    await act(async () => canale.api.creaDaTour(TOUR));
+    await act(async () => canale.api.scriviEditoriale("claim", "Da salvare"));
+
+    const sosta = pilot.fermaProssima("salva");
+    let promessa;
+    await act(async () => {
+      promessa = canale.api.salva();
+      await sosta.arrivata;
+    });
+    expect(guardieOccupate()).toHaveLength(1);
+
+    await act(async () => {
+      sosta.risolvi();
+      await promessa;
+    });
+    expect(guardieOccupate()).toHaveLength(0);
+    // Salvata: pulita, e libera.
+    expect(guardieSporche()).toHaveLength(0);
+  });
+
+  it("anche se il salvataggio fallisce la guardia si libera", async () => {
+    const pilot = archivioPilotabile();
+    await monta(pilot.archivio);
+    await act(async () => canale.api.creaDaTour(TOUR));
+    await act(async () => canale.api.scriviEditoriale("claim", "Non si salva"));
+
+    pilot.rompi.salva = true;
+    const sosta = pilot.fermaProssima("salva");
+    let promessa;
+    await act(async () => {
+      promessa = canale.api.salva();
+      await sosta.arrivata;
+    });
+    expect(guardieOccupate()).toHaveLength(1);
+
+    await act(async () => {
+      sosta.risolvi();
+      await promessa;
+    });
+    expect(guardieOccupate()).toHaveLength(0);
+    // E il lavoro, non scritto, è ancora sporco: due fatti, due risposte.
+    expect(guardieSporche()).toHaveLength(1);
+  });
+
+  it("un'eliminazione in volo occupa la guardia anche con la bozza corrente pulita", async () => {
+    const pilot = archivioPilotabile();
+    await monta(pilot.archivio);
+    const altra = await bozzaSalvata(ALTRO_TOUR, "Altra");
+    await bozzaSalvata(TOUR, "Corrente");
+    expect(guardieSporche()).toHaveLength(0);
+
+    const sosta = pilot.fermaProssima("elimina");
+    let promessa;
+    await act(async () => {
+      promessa = canale.api.elimina(altra);
+      await sosta.arrivata;
+    });
+    expect(guardieSporche()).toHaveLength(0);
+    expect(guardieOccupate()).toHaveLength(1);
+
+    await act(async () => {
+      sosta.risolvi();
+      await promessa;
+    });
+    expect(guardieOccupate()).toHaveLength(0);
+  });
+
+  it("anche se l'eliminazione fallisce la guardia si libera", async () => {
+    const pilot = archivioPilotabile();
+    await monta(pilot.archivio);
+    const altra = await bozzaSalvata(ALTRO_TOUR, "Altra");
+    await bozzaSalvata(TOUR, "Corrente");
+
+    pilot.rompi.elimina = true;
+    const sosta = pilot.fermaProssima("elimina");
+    let promessa;
+    await act(async () => {
+      promessa = canale.api.elimina(altra);
+      await sosta.arrivata;
+    });
+    expect(guardieOccupate()).toHaveLength(1);
+
+    let esito;
+    await act(async () => {
+      sosta.risolvi();
+      esito = await promessa;
+    });
+    expect(esito.codice).toBe(CODICI.erroreEliminazione);
+    expect(guardieOccupate()).toHaveLength(0);
+  });
+
+  it("la cancellazione di un binario orfano occupa la guardia, e la libera in ogni caso", async () => {
+    const pilot = archivioPilotabile();
+    await monta(pilot.archivio);
+    await bozzaConGpx(pilot);
+    await act(async () => canale.api.impostaConservaGpx(false));
+    await act(async () => canale.api.salva());
+    await respiro();
+    expect(guardieSporche()).toHaveLength(0);
+
+    const sosta = pilot.fermaProssima("eliminaBlob");
+    let promessa;
+    await act(async () => {
+      promessa = canale.api.applicaConservaGpx(canale.api.identitaGpx());
+      await sosta.arrivata;
+    });
+    expect(guardieOccupate()).toHaveLength(1);
+
+    await act(async () => {
+      sosta.risolvi();
+      await promessa;
+    });
+    expect(guardieOccupate()).toHaveLength(0);
+  });
+
+  it("la ricostruzione automatica del GPX dopo un'apertura NON occupa la guardia", async () => {
+    const pilot = archivioPilotabile();
+    await monta(pilot.archivio);
+    const { id } = await bozzaConGpx(pilot);
+
+    // Riapre la bozza: la lettura del binario parte da sola e resta ferma.
+    const sosta = pilot.fermaProssima("leggiBlob");
+    await act(async () => {
+      await canale.api.apri(id);
+      await sosta.arrivata;
+    });
+
+    // La ricostruzione è davvero in volo: la traccia non c'è ancora.
+    expect(canale.api.tracciaGpx).toBeNull();
+    // E tuttavia lo Studio resta pienamente utilizzabile.
+    expect(guardieOccupate()).toHaveLength(0);
+
+    await act(async () => {
+      sosta.risolvi();
+      await sosta.promessa;
+    });
+    await respiro();
+    expect(canale.api.tracciaGpx).toBeTruthy();
+    expect(guardieOccupate()).toHaveLength(0);
+  });
+});
+
+/* ================================================================== *
+ * L'occupazione si aggiorna da sola, anche senza nessun gesto
+ * ================================================================== */
+
+/**
+ * Chi mostra «aspetta» — l'avviso del guscio, quello della sentinella — si
+ * iscrive a `useGuardieOccupate`. Deve vedere cambiare il numero quando un
+ * blocco dell'hook si prende e si rilascia, **da chiunque sia stata avviata
+ * l'operazione**: anche dalla guardia, quando il dialogo chiede «Salva e
+ * continua», che non passa da nessun gesto dell'editor. Qui non c'è nessun
+ * annuncio manuale: se il numero cambia, l'ha prodotto il codice.
+ */
+describe("l'osservatore dell'occupazione segue i blocchi dell'hook", () => {
+  const vista = { n: null };
+  function Osservatore() {
+    vista.n = useGuardieOccupate();
+    return null;
+  }
+
+  async function montaConOsservatore(archivio) {
+    await act(async () => {
+      radice.render(
+        <FornitoreArchivio archivio={archivio}>
+          <FornitoreTransizione>
+            <Osservatore />
+            <Prova />
+          </FornitoreTransizione>
+        </FornitoreArchivio>,
+      );
+    });
+    await respiro();
+  }
+
+  it("un salvataggio avviato dalla guardia: occupato mentre scrive, libero a fine scrittura", async () => {
+    const pilot = archivioPilotabile();
+    await montaConOsservatore(pilot.archivio);
+    await act(async () => canale.api.creaDaTour(TOUR));
+    await act(async () => canale.api.scriviEditoriale("claim", "Da salvare"));
+    expect(vista.n).toBe(0);
+
+    const sosta = pilot.fermaProssima("salva");
+    let promessa;
+    await act(async () => {
+      // Come fa il dialogo «Salva e continua»: dalla guardia, non dall'editor.
+      promessa = guardieSporche()[0].salva();
+      await sosta.arrivata;
+    });
+    expect(vista.n).toBe(1);
+
+    await act(async () => {
+      sosta.risolvi();
+      await promessa;
+    });
+    expect(vista.n).toBe(0);
+  });
+
+  it("lo stesso con un salvataggio che fallisce", async () => {
+    const pilot = archivioPilotabile();
+    await montaConOsservatore(pilot.archivio);
+    await act(async () => canale.api.creaDaTour(TOUR));
+    await act(async () => canale.api.scriviEditoriale("claim", "Non si salva"));
+
+    pilot.rompi.salva = true;
+    const sosta = pilot.fermaProssima("salva");
+    let promessa;
+    await act(async () => {
+      promessa = guardieSporche()[0].salva();
+      await sosta.arrivata;
+    });
+    expect(vista.n).toBe(1);
+
+    let riuscito;
+    await act(async () => {
+      sosta.risolvi();
+      riuscito = await promessa;
+    });
+    expect(riuscito).toBe(false);
+    expect(vista.n).toBe(0);
+  });
+
+  it("un'eliminazione si vede nascere e finire", async () => {
+    const pilot = archivioPilotabile();
+    await montaConOsservatore(pilot.archivio);
+    const altra = await bozzaSalvata(ALTRO_TOUR, "Altra");
+    await bozzaSalvata(TOUR, "Corrente");
+    expect(vista.n).toBe(0);
+
+    const sosta = pilot.fermaProssima("elimina");
+    let promessa;
+    await act(async () => {
+      promessa = canale.api.elimina(altra);
+      await sosta.arrivata;
+    });
+    expect(vista.n).toBe(1);
+    await act(async () => {
+      sosta.risolvi();
+      await promessa;
+    });
+    expect(vista.n).toBe(0);
+  });
+
+  it("la cancellazione di un binario orfano si vede nascere e finire", async () => {
+    const pilot = archivioPilotabile();
+    await montaConOsservatore(pilot.archivio);
+    await bozzaConGpx(pilot);
+    await act(async () => canale.api.impostaConservaGpx(false));
+    await act(async () => canale.api.salva());
+    await respiro();
+    expect(vista.n).toBe(0);
+
+    const sosta = pilot.fermaProssima("eliminaBlob");
+    let promessa;
+    await act(async () => {
+      promessa = canale.api.applicaConservaGpx(canale.api.identitaGpx());
+      await sosta.arrivata;
+    });
+    expect(vista.n).toBe(1);
+    await act(async () => {
+      sosta.risolvi();
+      await promessa;
+    });
+    expect(vista.n).toBe(0);
+  });
+
+  it("una scrittura nata e finita mentre un'altra attività tiene occupata la guardia", async () => {
+    /*
+     * L'attività «altra» è l'`occupato` che chi usa l'hook dichiara — qui un
+     * interruttore. Quando finisce, **chi la possiede** lo annuncia: è il suo
+     * mestiere, e sta provato nel suo punto. Quel che si prova qui è la
+     * scrittura dell'hook: nasce e finisce mentre l'altra è ancora viva, e poi
+     * l'altra finisce mentre una seconda scrittura è ancora in volo. La seconda
+     * scrittura, finendo, deve far scendere il numero da sola.
+     */
+    const pilot = archivioPilotabile();
+    const altra = { viva: true };
+    function ProvaConAltra() {
+      canale.api = useBozzaTour({ urlBase: "https://esempio.test", occupato: () => altra.viva });
+      return null;
+    }
+    await act(async () => {
+      radice.render(
+        <FornitoreArchivio archivio={pilot.archivio}>
+          <FornitoreTransizione>
+            <Osservatore />
+            <ProvaConAltra />
+          </FornitoreTransizione>
+        </FornitoreArchivio>,
+      );
+    });
+    await respiro();
+    await act(async () => canale.api.creaDaTour(TOUR));
+    await act(async () => canale.api.scriviEditoriale("claim", "Prima"));
+    expect(vista.n).toBe(1); // l'altra attività è viva e annunciata dall'iscrizione
+
+    // Seconda scrittura, ferma a metà; poi l'altra attività finisce.
+    const sosta = pilot.fermaProssima("salva");
+    let promessa;
+    await act(async () => {
+      promessa = guardieSporche()[0].salva();
+      await sosta.arrivata;
+    });
+    altra.viva = false;
+    expect(guardieOccupate()).toHaveLength(1); // ancora occupata, per la scrittura
+
+    await act(async () => {
+      sosta.risolvi();
+      await promessa;
+    });
+    // Nessuno ha annunciato niente a mano: la fine della scrittura basta.
+    expect(guardieOccupate()).toHaveLength(0);
+    expect(vista.n).toBe(0);
   });
 });

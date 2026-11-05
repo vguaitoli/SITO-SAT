@@ -1,6 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useBlocker } from "react-router-dom";
-import { Dialogo, RISPOSTE, guardieSporche } from "./transizione";
+import {
+  Dialogo,
+  DialogoAttesa,
+  RISPOSTE,
+  guardieOccupate,
+  guardieSporche,
+  useGuardieOccupate,
+} from "./transizione";
 
 /**
  * La protezione del lavoro non salvato **durante la navigazione**.
@@ -39,6 +46,23 @@ import { Dialogo, RISPOSTE, guardieSporche } from "./transizione";
  * il dialogo o di chiamare `proceed`/`reset`. È la stessa disciplina del
  * `FornitoreTransizione`, sullo stesso problema.
  *
+ * ## «Sporco» e «occupato» sono due domande
+ *
+ * Lo sporco si **chiede**: salvi, scarti, annulli. L'occupato si **aspetta**:
+ * un'esportazione, un salvataggio, un ripristino o un'eliminazione in corso non
+ * hanno niente da decidere, e smontare l'editor adesso li lascerebbe a metà —
+ * una cattura che non finisce, un GPX cancellato senza che la bozza lo sappia.
+ * Usare «sporco» come surrogato di «occupato» non funziona: una bozza appena
+ * salvata è pulita e può essere ancora occupata. Perciò la sentinella blocca
+ * **anche** per una guardia occupata, e in quel caso mostra un avviso di attesa
+ * invece del dialogo del lavoro non salvato. Quando l'operazione finisce
+ * l'avviso se ne accorge da solo — la guardia lo annuncia, nessun polling — e
+ * offre «Continua»; non naviga da sé.
+ *
+ * La ricostruzione automatica del GPX, che parte dopo un'apertura, **non** è
+ * un'operazione esclusiva: non scrive niente e non deve rendere inutilizzabile
+ * lo Studio. Solo ciò che l'editor dichiara occupato conta.
+ *
  * ## Va montata dentro un router di dati
  *
  * `useBlocker` chiede il contesto del router di dati: esiste sotto
@@ -57,11 +81,19 @@ export default function SentinellaNavigazione() {
    */
   const deveBloccare = useCallback(
     ({ currentLocation, nextLocation }) =>
-      currentLocation.pathname !== nextLocation.pathname && guardieSporche().length > 0,
+      currentLocation.pathname !== nextLocation.pathname &&
+      (guardieSporche().length > 0 || guardieOccupate().length > 0),
     [],
   );
 
   const bloccante = useBlocker(deveBloccare);
+
+  /*
+   * Quante guardie sono occupate, aggiornato da solo: l'avviso di attesa deve
+   * cambiare quando l'operazione finisce, e nessuno chiede ogni tanto se è
+   * finita. Sta prima di ogni ritorno anticipato — è un hook.
+   */
+  const occupate = useGuardieOccupate();
 
   /** L'ultimo blocco visto: non si chiama `proceed` su un oggetto superato. */
   const bloccanteRif = useRef(bloccante);
@@ -242,6 +274,17 @@ export default function SentinellaNavigazione() {
        * autorizzazione esplicita a uscire con lavoro non salvato.
        */
       const rimaste = guardieSporche().length;
+      /*
+       * E le operazioni, non solo lo sporco: nel tempo del salvataggio un altro
+       * editor può aver cominciato un'esportazione o una scrittura, e la pagina
+       * non si lascia finché c'è un'operazione esclusiva. Non si naviga da sé
+       * nemmeno quando quella finisce: l'avviso lo dice e offre «Continua».
+       */
+      if (rimaste === 0 && guardieOccupate().length > 0) {
+        viva.fase = "chiede";
+        aggiornaVista(viva.id, (v) => ({ ...v, salvataggio: false, nota: null }));
+        return;
+      }
       if (rimaste > 0) {
         viva.fase = "chiede";
         aggiornaVista(viva.id, (v) => ({
@@ -260,9 +303,56 @@ export default function SentinellaNavigazione() {
     [concludi, aggiornaVista, ancoraMia],
   );
 
+  /**
+   * «Continua» dall'avviso di attesa, dopo che l'operazione è finita.
+   *
+   * Le guardie si **rileggono adesso**: fra il momento in cui l'avviso è
+   * cambiato e il clic può essere partita un'altra operazione o essere nato
+   * altro lavoro, e navigare sulla fotografia di prima sarebbe l'errore che
+   * questa sentinella esiste per evitare. Se qualcosa non torna non si naviga e
+   * l'avviso si ridisegna sullo stato vero.
+   */
+  const continua = useCallback(() => {
+    const viva = vivaRif.current;
+    if (!viva || viva.fase !== "chiede") return;
+    if (guardieOccupate().length > 0 || guardieSporche().length > 0) {
+      aggiornaVista(viva.id, (v) => ({ ...v }));
+      return;
+    }
+    concludi(viva, "procedi");
+  }, [concludi, aggiornaVista]);
+
   if (bloccante.state !== "blocked" || !vista) return null;
 
   const quante = guardieSporche().length;
+  const mentreSalva = vista.salvataggio || vista.annullata;
+
+  /*
+   * Occupato prima di sporco: finché qualcosa sta lavorando non c'è niente da
+   * decidere sul lavoro non salvato, perché potrebbe essere proprio quel lavoro
+   * a stare per essere scritto. Lo stesso vale per il ramo «niente in sospeso»,
+   * che esiste perché l'avviso cambi quando l'operazione finisce e non resta a
+   * dire «aspetta» a chi può già uscire. Durante «Salva e continua» non si
+   * tocca: quel ciclo ha il suo dialogo e le sue regole.
+   */
+  if (!mentreSalva && occupate > 0) {
+    return (
+      <DialogoAttesa
+        messaggio="Un'operazione è ancora in corso nell'editor: aspetta che finisca prima di lasciare la pagina. Se è un'esportazione puoi annullarla dal suo pannello, dopo «Resta qui»."
+        onResta={() => rispondi(RISPOSTE.annulla)}
+      />
+    );
+  }
+  if (!mentreSalva && quante === 0) {
+    return (
+      <DialogoAttesa
+        concluso
+        messaggio="L'operazione è finita e non c'è più niente in sospeso: puoi lasciare la pagina."
+        onResta={() => rispondi(RISPOSTE.annulla)}
+        onContinua={continua}
+      />
+    );
+  }
 
   return (
     <Dialogo

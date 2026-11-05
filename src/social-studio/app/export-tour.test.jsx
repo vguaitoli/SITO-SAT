@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import EditorTour, { captionAggiornata, ostacoloDiEsportazione } from "./EditorTour";
 import { creaAttendiPronto, creaControlloTour, elementiDelGesto, FRAME_DI_ATTESA_TOUR } from "./ExportTour";
 import { FornitoreArchivio } from "./ContestoArchivio";
-import { FornitoreTransizione } from "./transizione";
+import { FornitoreTransizione, guardieOccupate, guardieSporche, useGuardieOccupate } from "./transizione";
 import { creaArchivioMemoria } from "../fondamenta/archivio";
 import { contenutoVuoto } from "../fondamenta/schema";
 import { tagVuoti } from "../media/libreria";
@@ -200,11 +200,19 @@ async function aggiungiFoto(archivio, nome) {
   });
 }
 
+/** Chi mostra «aspetta»: si ridisegna solo se qualcuno gli annuncia il cambio. */
+const osservato = { n: null };
+function Osservatore() {
+  osservato.n = useGuardieOccupate();
+  return null;
+}
+
 async function monta({ archivio = creaArchivioMemoria() } = {}) {
   await act(async () => {
     radice.render(
       <FornitoreArchivio archivio={archivio}>
         <FornitoreTransizione>
+          <Osservatore />
           <EditorTour tours={[TOUR, ALTRO_TOUR]} urlBase="https://esempio.test" />
         </FornitoreTransizione>
       </FornitoreArchivio>,
@@ -567,13 +575,164 @@ describe("i tre gesti nell'editor diagnostico", () => {
     expect(q('[data-export="post"]').disabled).toBe(false);
   });
 
-  it("TOUR resta fuori dal flusso ordinario dello Studio", async () => {
+  it("esportare da qui non cambia lo stato della rubrica nel registro", async () => {
     const archivio = creaArchivioMemoria();
     await bozzaEsportabile(archivio);
     await esporta("post");
 
-    expect(editorPerRubrica("tour")).toBeNull();
-    expect(statoRubrica("tour")).toBe("pianificata");
+    // Dal 6.3O TOUR è nel flusso ordinario dello Studio: questo è l'editor
+    // diagnostico con il suo archivio isolato, e usarlo non tocca il registro.
+    expect(editorPerRubrica("tour")).toBeTruthy();
+    expect(statoRubrica("tour")).toBe("disponibile");
+  });
+});
+
+/* ================================================================== *
+ * C-bis. L'export tiene occupato l'editor, anche quando è pulito
+ * ================================================================== */
+
+/**
+ * «Sporco» e «occupato» sono due domande.
+ *
+ * Una bozza salvata è pulita: nessuno ha niente da salvare. Un'esportazione in
+ * corso, però, sta fotografando e costruendo uno ZIP, e smontare l'editor — con
+ * una navigazione o un cambio di rubrica — la lascerebbe a metà. La guardia che
+ * l'editor registra presso il fornitore delle transizioni dice entrambe le
+ * cose, e questi test leggono proprio quella: è ciò che interrogano la
+ * sentinella e il guscio dello Studio.
+ */
+describe("la guardia dichiara l'export in corso, e la rilascia sempre", () => {
+  it("a bozza pulita: occupata dall'avvio dell'export alla sua fine", async () => {
+    const archivio = creaArchivioMemoria();
+    await bozzaEsportabile(archivio);
+    expect(guardieSporche()).toHaveLength(0);
+    expect(guardieOccupate()).toHaveLength(0);
+
+    spie.sospendi = true;
+    await clic(q('[data-export="pacchetto"]'));
+    // Già nella fase di montaggio, prima di ogni cattura: l'export è vivo.
+    expect(guardieOccupate()).toHaveLength(1);
+    await assesta(2);
+    await risolviFoto();
+    await assesta(10);
+    expect(spie.sequenze).toHaveLength(1);
+
+    // A metà cattura: pulita e occupata nello stesso istante.
+    expect(guardieSporche()).toHaveLength(0);
+    expect(guardieOccupate()).toHaveLength(1);
+
+    await act(async () => spie.sblocca());
+    await assesta(4);
+    expect(spie.scaricati).toHaveLength(1);
+    expect(guardieOccupate()).toHaveLength(0);
+  });
+
+  it("chi ascolta vede l'export cominciare e finire, senza annunci a mano", async () => {
+    const archivio = creaArchivioMemoria();
+    await bozzaEsportabile(archivio);
+    expect(osservato.n).toBe(0);
+
+    spie.sospendi = true;
+    await clic(q('[data-export="pacchetto"]'));
+    await assesta(2);
+    await risolviFoto();
+    await assesta(10);
+    expect(osservato.n).toBe(1);
+
+    await act(async () => spie.sblocca());
+    await assesta(4);
+    expect(osservato.n).toBe(0);
+  });
+
+  it("dopo un errore della cattura non resta occupata", async () => {
+    const archivio = creaArchivioMemoria();
+    await bozzaEsportabile(archivio);
+
+    spie.guasto = "cattura guasta";
+    await esporta("post");
+
+    expect(spie.scaricati).toEqual([]);
+    expect(q('[data-export="post"]').disabled).toBe(false);
+    expect(guardieOccupate()).toHaveLength(0);
+  });
+
+  it("dopo un annullamento a metà cattura non resta occupata", async () => {
+    const archivio = creaArchivioMemoria();
+    await bozzaEsportabile(archivio);
+
+    spie.sospendi = true;
+    await clic(q('[data-export="pacchetto"]'));
+    await assesta(2);
+    await risolviFoto();
+    await assesta(10);
+    expect(guardieOccupate()).toHaveLength(1);
+
+    await clic(q('[data-export="annulla"]'));
+    await act(async () => spie.sblocca());
+    await assesta(4);
+
+    expect(spie.scaricati).toEqual([]);
+    expect(guardieOccupate()).toHaveLength(0);
+  });
+
+  it("dopo un annullamento durante il montaggio non resta occupata", async () => {
+    const archivio = creaArchivioMemoria();
+    await bozzaEsportabile(archivio);
+
+    await clic(q('[data-export="pacchetto"]'));
+    expect(guardieOccupate()).toHaveLength(1);
+    await clic(q('[data-export="annulla"]'));
+    await assesta(4);
+
+    expect(spie.sequenze).toEqual([]);
+    expect(guardieOccupate()).toHaveLength(0);
+  });
+
+  it("la pulizia GPX dopo il pacchetto è parte dell'export: finché dura, occupata", async () => {
+    const archivio = creaArchivioMemoria();
+    const eliminaVero = archivio.eliminaBlob.bind(archivio);
+    let apriCancellazione;
+    const cancello = new Promise((r) => {
+      apriCancellazione = r;
+    });
+    let attesa = false;
+    archivio.eliminaBlob = async (id) => {
+      attesa = true;
+      await cancello;
+      return eliminaVero(id);
+    };
+
+    await bozzaEsportabile(archivio);
+    const input = q('input[aria-label="File GPX"]');
+    Object.defineProperty(input, "files", { configurable: true, value: [fileGpx()] });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await respiro();
+    const conserva = qa("input").find((i) => /Conserva il GPX/.test(i.getAttribute("aria-label") || ""));
+    if (conserva.checked) {
+      await act(async () => conserva.click());
+      await respiro();
+    }
+    await premi("Salva");
+    await assesta(2);
+    expect(guardieSporche()).toHaveLength(0);
+
+    await esporta("pacchetto");
+    await assesta(3);
+
+    // Lo ZIP è già uscito, ma la cancellazione del GPX è ferma al cancello:
+    // l'export non è finito, e smontare l'editor adesso lascerebbe il file —
+    // o il riferimento — in uno stato che nessuno ha deciso.
+    expect(spie.scaricati.map((x) => x.nome)).toEqual(["prova-di-contratto-tour.zip"]);
+    expect(attesa).toBe(true);
+    expect(guardieSporche()).toHaveLength(0);
+    expect(guardieOccupate()).toHaveLength(1);
+
+    await act(async () => apriCancellazione());
+    await assesta(4);
+    expect(q("[data-esito-pulizia]")?.getAttribute("data-esito-pulizia")).toBe("gpx-pulito");
+    expect(guardieOccupate()).toHaveLength(0);
   });
 });
 
@@ -673,6 +832,9 @@ describe("il GPX esce solo dopo un pacchetto, e solo se la bozza lo chiede", () 
     expect(testo()).toMatch(/salva prima/i);
     expect(spie.sequenze).toEqual([]);
     expect(spie.scaricati).toEqual([]);
+    // Un export che non è mai partito non occupa niente: la guardia non resta
+    // appesa a un'operazione che non esiste.
+    expect(guardieOccupate()).toHaveLength(0);
     // Il singolo Post non incontra questo blocco: non attiva la pulizia.
     await esporta("post");
     expect(spie.scaricati).toHaveLength(1);

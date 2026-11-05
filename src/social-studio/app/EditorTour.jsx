@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Save, Trash2, X } from "lucide-react";
 import { CODICI, useBozzaTour } from "./useBozzaTour";
-import { ESITI, useRichiediTransizione } from "./transizione";
+import { ESITI, annunciaOccupazione, useRichiediTransizione } from "./transizione";
 import MediaTour, { useUrlMedia } from "./MediaTour";
 import GpxTour from "./GpxTour";
 import FonteTour from "./FonteTour";
@@ -10,7 +10,7 @@ import ExportTour from "./ExportTour";
 import ConfermaDueTempi from "./ConfermaDueTempi";
 
 /**
- * L'editor TOUR — **diagnostico**.
+ * L'editor TOUR.
  *
  * Da 6.3M copre il lavoro sulla bozza per intero: fonte e creazione, testi
  * editoriali, fotografie con i due ritagli, GPX locale, anteprima reale di Post
@@ -18,11 +18,15 @@ import ConfermaDueTempi from "./ConfermaDueTempi";
  * eliminazione. Da 6.3N esporta anche: PNG singoli, pacchetto ZIP, caption, e
  * la politica `conservaGpx` applicata dopo un pacchetto completato.
  *
- * **Non abilita TOUR.** I due template sono registrati e l'export funziona, ma
- * la rubrica resta `pianificata` perché il registro degli editor non la
- * contiene: `editorPerRubrica("tour")` è ancora `null`. Ci si arriva soltanto
- * dall'apertura esplicita nel banco diagnostico, che gli dà anche un archivio
- * isolato.
+ * ## Due ingressi, un solo editor
+ *
+ * Da 6.3O la rubrica TOUR è registrata nel registro degli editor e si apre dal
+ * normale `/admin/social`, attraverso `EditorTourStudio`: archivio dello Studio,
+ * tour del sito, base URL pubblica. Il banco diagnostico (`BancoTour`) resta,
+ * con un archivio in memoria isolato. **Il componente è lo stesso**: cambia
+ * soltanto `modo`, e con esso le parole — nell'ordinario non si parla di
+ * «diagnostico», di rubriche pianificate o di archivi di prova, perché chi
+ * lavora lì sta facendo un lavoro vero. Nessuna logica dipende dal modo.
  *
  * ## Il principio: l'hook è l'autorità
  *
@@ -296,8 +300,29 @@ const DESCRIZIONE_OPERAZIONE = Object.freeze({
  * @param {Array<object>} [props.tours]  i tour del sito, già normalizzati
  * @param {string} [props.urlBase]  la base con cui l'adapter compone l'URL
  * @param {() => void} [props.onChiudi]  chiude l'editor, dopo la protezione
+ * @param {"ordinario"|"diagnostico"} [props.modo]  solo le parole: l'ordinario è lo
+ *   Studio, il diagnostico è il banco con l'archivio isolato
  */
-export default function EditorTour({ tours = [], urlBase = "", onChiudi }) {
+export default function EditorTour({ tours = [], urlBase = "", onChiudi, modo = "ordinario" }) {
+  const diagnostico = modo === "diagnostico";
+  const { inVolo, conOperazione, attiva } = useOperazioni();
+  /**
+   * Un'esportazione in corso, in forma **sincrona**. Vedi sotto: `inExport` è
+   * lo stato, questo è il fatto, e sta qui sopra perché la guardia lo legge.
+   */
+  const exportVivoRif = useRef(false);
+  /**
+   * Che cosa sta facendo l'editor **adesso** che non va interrotto smontandolo.
+   *
+   * È la risposta alla domanda «posso lasciare la pagina?» quando la bozza è
+   * pulita: non c'è niente da salvare e tuttavia un'esportazione può essere a
+   * metà della cattura, o una pulizia GPX nel mezzo della cancellazione.
+   *
+   * Qui c'è soltanto l'esportazione, che l'hook non vede: scritture,
+   * eliminazioni e cancellazioni di binari sono blocchi dell'hook, e li
+   * dichiara lui. La ricostruzione automatica del GPX non conta, né qui né là.
+   */
+  const occupato = useCallback(() => exportVivoRif.current, []);
   const {
     contenuto,
     sporco,
@@ -324,10 +349,9 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi }) {
     revisioni,
     ripristina,
     elimina,
-  } = useBozzaTour({ urlBase });
+  } = useBozzaTour({ urlBase, occupato });
 
   const richiedi = useRichiediTransizione();
-  const { inVolo, conOperazione, attiva } = useOperazioni();
   const { url, ricarica: ricaricaMedia } = useUrlMedia();
 
   const [slugScelto, setSlugScelto] = useState("");
@@ -346,21 +370,34 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi }) {
    * qualcuno abbia visto.
    */
   const [inExport, setInExport] = useState(false);
-  /**
-   * Lo stesso fatto, in forma **sincrona**.
-   *
-   * `inExport` è stato, e lo stato arriva al render dopo. I gesti che cambiano
-   * la bozza si difendono da qui: spegnere il pulsante non basta, perché un
-   * gesto può partire da una scorciatoia, da un `onChange` già in volo o da un
-   * click arrivato nello stesso frame in cui l'export è partito.
+  /*
+   * `exportVivoRif` — lo stesso fatto in forma **sincrona** — è dichiarato in
+   * cima, prima dell'hook, perché la guardia lo legge. `inExport` è stato, e lo
+   * stato arriva al render dopo: i gesti che cambiano la bozza si difendono dal
+   * riferimento, perché spegnere il pulsante non basta — un gesto può partire
+   * da una scorciatoia, da un `onChange` già in volo o da un click arrivato
+   * nello stesso frame in cui l'export è partito.
    */
-  const exportVivoRif = useRef(false);
   /** Le operazioni sulla bozza, leggibili senza aspettare il render. */
   const operazioneSullaBozzaRif = useRef(false);
   const segnaExport = useCallback((valore) => {
     exportVivoRif.current = valore;
     setInExport(valore);
   }, []);
+  /*
+   * L'occupazione che l'hook non vede è la sola esportazione, ed è **questa**
+   * che l'editor annuncia: quando comincia e quando finisce, chi ascolta — la
+   * sentinella, il guscio dello Studio — si ridisegna, e l'avviso «aspetta»
+   * sparisce senza che nessuno lo chieda a intervalli. Le scritture,
+   * l'eliminazione e la cancellazione dei binari le annuncia l'hook dove i suoi
+   * blocchi cambiano: legare l'annuncio ai gesti dell'editor lasciava fuori
+   * ogni scrittura partita da un'altra parte, e lo teneva fermo su un fatto
+   * superato quando un'altra attività manteneva acceso lo stesso booleano.
+   * Allo smontaggio ci pensa la disiscrizione della guardia.
+   */
+  useEffect(() => {
+    annunciaOccupazione();
+  }, [inExport]);
   /** L'esito della politica `conservaGpx`, dopo un pacchetto completato. */
   const [esitoPulizia, setEsitoPulizia] = useState(null);
   /** Il codice dell'ultimo esito di pulizia, se si può riprendere. */
@@ -431,6 +468,8 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi }) {
     if (op && !op.ancoraLaPiuRecente()) return risposta;
     if (risposta?.esito === ESITI.annullato) {
       setNotaTransizione("Annullato: il lavoro non salvato è ancora qui.");
+    } else if (risposta?.esito === ESITI.operazioneInCorso) {
+      setNotaTransizione("C'è un'operazione in corso: aspetta che finisca e riprova. Il lavoro salvato è al sicuro.");
     } else if (risposta?.esito === ESITI.occupato) {
       setNotaTransizione("Un'altra transizione è in corso: riprova fra un istante.");
     } else if (risposta?.esito === ESITI.fallito) {
@@ -689,7 +728,7 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi }) {
     <section className="border border-[var(--border-on-dark)] p-5" data-editor="tour">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
         <h3 className="font-button text-xs uppercase tracking-[0.2em] text-[var(--accent-soft)]">
-          Editor TOUR · diagnostico
+          {diagnostico ? "Editor TOUR · diagnostico" : "Editor TOUR"}
         </h3>
         <div className="flex items-center gap-3">
           <span
@@ -714,10 +753,9 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi }) {
       </div>
 
       <p className="mb-5 font-body text-xs leading-relaxed text-granite-mist/60">
-        Editor diagnostico: fonte, testi, fotografie, GPX, anteprima, confronto con il sito,
-        cronologia, eliminazione ed export — PNG singoli e pacchetto ZIP. La rubrica resta
-        pianificata e non selezionabile dallo Studio: i template ci sono, l&apos;editor non è nel
-        registro.
+        {diagnostico
+          ? "Editor diagnostico: fonte, testi, fotografie, GPX, anteprima, confronto con il sito, cronologia, eliminazione ed export — PNG singoli e pacchetto ZIP. Lavora su un archivio isolato, separato da quello dello Studio."
+          : "Parti da un tour del sito, scrivi i testi editoriali, scegli le fotografie e carica il GPX se serve. Poi esporti il Post, la Story o il pacchetto ZIP."}
       </p>
 
       {/* ---------------------------------------------------------- *
@@ -890,6 +928,7 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi }) {
             contenuto={contenuto}
             sorgenti={sorgenti}
             disabilitato={operazioneSullaBozza}
+            modo={modo}
             onOccupato={segnaExport}
             primaDiEsportare={ostacoloAllExport}
             onPacchettoRiuscito={dopoIlPacchetto}

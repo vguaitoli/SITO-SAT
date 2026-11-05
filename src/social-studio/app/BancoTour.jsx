@@ -9,9 +9,15 @@ import EditorTour from "./EditorTour";
 /**
  * Il guscio diagnostico dell'editor TOUR.
  *
- * Esiste per una ragione sola: dare a `EditorTour` un posto dove girare che
- * **non sia** quello dello Studio. Ci si arriva soltanto premendo un pulsante
- * nel banco di prova, e quel che ci si fa dentro non tocca niente di reale.
+ * Da 6.3O TOUR si apre anche dal normale `/admin/social`, con l'archivio dello
+ * Studio (`EditorTourStudio`). Questo guscio **resta**, e la sua ragione di
+ * esistere è quella di sempre: dare a `EditorTour` un posto dove girare che
+ * **non sia** quello dello Studio. Ci si arriva premendo un pulsante nel banco
+ * di prova, e quel che ci si fa dentro non tocca niente di reale.
+ *
+ * Il componente è lo stesso dell'ingresso ordinario — `EditorTour`, con
+ * `ExportTour` e i renderer — e cambia soltanto `modo="diagnostico"`, cioè le
+ * parole. Niente qui duplica l'editor.
  *
  * ## Perché fornitori propri, e non quelli dello Studio
  *
@@ -38,8 +44,8 @@ import EditorTour from "./EditorTour";
  * non è risolto i due mondi restano separati, ed è una separazione dichiarata,
  * non un effetto collaterale.
  *
- * Nessuna registrazione, nessun editor nel registro: TOUR resta `pianificata` e
- * lo Studio non la apre.
+ * Questo guscio non registra niente: la rubrica TOUR è nel registro degli editor
+ * per conto suo, e il banco non c'entra.
  */
 /**
  * L'archivio diagnostico: uno per scheda, creato alla prima apertura.
@@ -76,6 +82,7 @@ export default function BancoTour({ tours = [], onChiudi }) {
             tours={tours}
             urlBase={typeof window === "undefined" ? "" : window.location.origin}
             onChiudi={onChiudi}
+            modo="diagnostico"
           />
         </div>
       </FornitoreTransizione>
@@ -107,16 +114,16 @@ export function AccessoEditorTour() {
     <div className="border border-[var(--border-on-dark)] p-5">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="font-button text-xs uppercase tracking-[0.2em] text-[var(--accent-soft)]">
-          Editor TOUR · nucleo diagnostico
+          Editor TOUR · banco diagnostico
         </h2>
         <span className="font-button text-[10px] uppercase tracking-[0.2em] text-[var(--accent)]">
           Archivio isolato — non è lo Studio
         </span>
       </div>
       <p className="mb-4 font-body text-xs leading-relaxed text-granite-mist/60">
-        Apre il primo nucleo dell&apos;editor TOUR su un archivio in memoria: fonte del sito, creazione
-        della bozza, campi editoriali e salvataggio. La rubrica resta pianificata e non
-        selezionabile.
+        Apre l&apos;editor TOUR su un archivio in memoria, separato dallo Studio: serve a provare
+        senza toccare le bozze vere. Per lavorare davvero apri la rubrica TOUR dall&apos;elenco
+        delle rubriche.
       </p>
       <button
         type="button"

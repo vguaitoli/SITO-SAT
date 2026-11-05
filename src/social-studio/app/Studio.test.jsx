@@ -9,7 +9,7 @@ import { ELENCO_CATEGORIE } from "../design/categorie";
  * Il guscio dello Studio.
  *
  * Qui non si prova l'editor: si prova il **cablaggio**. Che le otto rubriche
- * siano tutte visibili, che una sola sia apribile, che le altre sette lo
+ * siano tutte visibili, che due siano apribili, che le altre sei lo
  * dichiarino, e che l'editor venga risolto dal registro invece che importato a
  * mano — perché era l'import diretto a rendere lo Studio una cosa sola con
  * EVENTI.
@@ -83,16 +83,17 @@ describe("Studio", () => {
     );
   });
 
-  it("una rubrica disponibile e sette da implementare", async () => {
+  it("due rubriche disponibili (EVENTI e TOUR) e sei da implementare", async () => {
     const el = await monta();
     const stati = [...el.querySelectorAll("[data-rubrica]")].map((c) => c.dataset.stato);
-    expect(stati.filter((s) => s === "disponibile")).toHaveLength(1);
-    expect(stati.filter((s) => s === "da-implementare")).toHaveLength(7);
+    expect(stati.filter((s) => s === "disponibile")).toHaveLength(2);
+    expect(stati.filter((s) => s === "da-implementare")).toHaveLength(6);
     expect(el.querySelector('[data-rubrica="eventi"]').dataset.stato).toBe("disponibile");
+    expect(el.querySelector('[data-rubrica="tour"]').dataset.stato).toBe("disponibile");
     expect(el.textContent).toContain("Da implementare");
     /*
      * «Disponibile» non è più una parola scritta: è un pulsante, e su EVENTI —
-     * la rubrica già aperta — è «Aperta» e disabilitato. Le sette non
+     * la rubrica già aperta — è «Aperta» e disabilitato. Le sei non
      * implementate non hanno nulla da premere.
      */
     const apri = el.querySelector('[data-rubrica="eventi"] button');
@@ -104,7 +105,7 @@ describe("Studio", () => {
     }
   });
 
-  it("le sette non implementate sono disabilitate", async () => {
+  it("le sei non implementate sono disabilitate", async () => {
     const el = await monta();
     for (const card of el.querySelectorAll('[data-stato="da-implementare"]')) {
       expect(card.getAttribute("aria-disabled")).toBe("true");

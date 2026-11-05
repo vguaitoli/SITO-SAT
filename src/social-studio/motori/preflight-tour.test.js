@@ -830,8 +830,9 @@ describe("il pre-flight generale resta intatto", () => {
     controlla({ formato: "story" });
     expect(templateDisponibile("tour", "post", "standard")).toBe(true);
     expect(templateDisponibile("tour", "story", "standard")).toBe(true);
-    // E la rubrica resta comunque chiusa nello Studio ordinario.
-    expect(statoRubrica("tour")).toBe("pianificata");
+    // Il pre-flight specifico non decide lo stato della rubrica: lo decide il
+    // registro degli editor, che da 6.3O contiene TOUR.
+    expect(statoRubrica("tour")).toBe("disponibile");
   });
 
   it("EVENTI passa dal pre-flight generale come prima", () => {

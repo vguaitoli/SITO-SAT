@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import EditorEvento from "./EditorEvento";
+import EditorTourStudio from "./EditorTourStudio";
 import { editorDisponibile, editorPerRubrica, statoRubrica } from "./registro-editor";
 import { ELENCO_CATEGORIE } from "../design/categorie";
 import { rubricaImplementata } from "../design/registro-template";
@@ -7,9 +8,10 @@ import { rubricaImplementata } from "../design/registro-template";
 /**
  * Quale editor apre una rubrica.
  *
- * Il registro dice `null` per le sette rubriche non ancora costruite, e `null`
- * è la risposta giusta: aprire l'editor EVENTI su TOUR produrrebbe una bozza
- * con la categoria sbagliata e trenta campi che non le appartengono.
+ * Il registro dice `null` per le sei rubriche non ancora costruite, e `null`
+ * è la risposta giusta: aprire l'editor EVENTI su una rubrica che non è la sua
+ * produrrebbe una bozza con la categoria sbagliata e trenta campi che non le
+ * appartengono. Da 6.3O le rubriche con un editor sono due, EVENTI e TOUR.
  *
  * Disponibile vuol dire **entrambe** le cose: un editor e almeno un template.
  * I due registri possono divergere, e i due stati intermedi promettono un
@@ -18,44 +20,57 @@ import { rubricaImplementata } from "../design/registro-template";
  */
 
 describe("registro degli editor", () => {
-  it("espone soltanto EditorEvento, e per la sola rubrica eventi", () => {
+  it("espone due editor: EVENTI e TOUR, ciascuno per la propria rubrica", () => {
     expect(editorPerRubrica("eventi")).toBe(EditorEvento);
+    expect(editorPerRubrica("tour")).toBe(EditorTourStudio);
     expect(editorDisponibile("eventi")).toBe(true);
-    const altre = ELENCO_CATEGORIE.filter((c) => c.id !== "eventi");
-    expect(altre).toHaveLength(7);
+    expect(editorDisponibile("tour")).toBe(true);
+    const altre = ELENCO_CATEGORIE.filter((c) => c.id !== "eventi" && c.id !== "tour");
+    expect(altre).toHaveLength(6);
     for (const c of altre) {
       expect(editorPerRubrica(c.id)).toBeNull();
       expect(editorDisponibile(c.id)).toBe(false);
     }
   });
 
-  it("non usa EditorEvento come ripiego", () => {
-    for (const id of ["tour", "trail", "sardegna", "guide", "garage", "crew", "info", "inesistente"]) {
+  it("non usa un editor come ripiego per un'altra rubrica", () => {
+    for (const id of ["trail", "sardegna", "guide", "garage", "crew", "info", "inesistente"]) {
       expect(editorPerRubrica(id)).not.toBe(EditorEvento);
+      expect(editorPerRubrica(id)).not.toBe(EditorTourStudio);
     }
+    // E i due editor registrati non si scambiano.
+    expect(editorPerRubrica("eventi")).not.toBe(EditorTourStudio);
+    expect(editorPerRubrica("tour")).not.toBe(EditorEvento);
   });
 
   it("distingue una rubrica pianificata da un id sconosciuto", () => {
     expect(statoRubrica("eventi")).toBe("disponibile");
+    expect(statoRubrica("tour")).toBe("disponibile");
     // Prevista in categorie.js, editor non ancora scritto: è lavoro in coda.
-    expect(statoRubrica("tour")).toBe("pianificata");
     expect(statoRubrica("info")).toBe("pianificata");
+    expect(statoRubrica("trail")).toBe("pianificata");
     // Non esiste affatto: è un errore di chiamata, e va detto diversamente.
     expect(statoRubrica("inesistente")).toBe("sconosciuta");
     expect(statoRubrica(undefined)).toBe("sconosciuta");
   });
 
-  it("una sola rubrica disponibile, sette pianificate", () => {
+  it("due rubriche disponibili, sei pianificate", () => {
     const stati = ELENCO_CATEGORIE.map((c) => statoRubrica(c.id));
-    expect(stati.filter((s) => s === "disponibile")).toHaveLength(1);
-    expect(stati.filter((s) => s === "pianificata")).toHaveLength(7);
+    expect(stati.filter((s) => s === "disponibile")).toHaveLength(2);
+    expect(stati.filter((s) => s === "pianificata")).toHaveLength(6);
     expect(stati.filter((s) => s === "sconosciuta")).toHaveLength(0);
+    expect(
+      ELENCO_CATEGORIE.filter((c) => statoRubrica(c.id) === "disponibile").map((c) => c.id).sort(),
+    ).toEqual(["eventi", "tour"]);
   });
 
-  it("EVENTI è disponibile perché ha tutti e due i lati", () => {
-    expect(editorDisponibile("eventi")).toBe(true);
-    expect(rubricaImplementata("eventi")).toBe(true);
+  it("EVENTI e TOUR sono disponibili perché hanno tutti e due i lati", () => {
+    for (const id of ["eventi", "tour"]) {
+      expect(editorDisponibile(id)).toBe(true);
+      expect(rubricaImplementata(id)).toBe(true);
+    }
     expect(editorPerRubrica("eventi")).toBe(EditorEvento);
+    expect(editorPerRubrica("tour")).toBe(EditorTourStudio);
   });
 });
 
@@ -98,12 +113,23 @@ describe("editor e template devono esserci entrambi", () => {
     expect(reg.statoRubrica("eventi")).toBe("pianificata");
   });
 
-  it("template presente ma nessun editor: non disponibile", async () => {
-    // TOUR ha il template, non l'editor: una grafica che nessuno può riempire.
-    const reg = await conTemplateFinti(["tour"]);
+  it("TOUR ha l'editor ma, senza template, non è disponibile", async () => {
+    // Il lato editor di TOUR c'è dal 6.3O: toglierle i template la richiude, e
+    // non si apre una schermata che poi non sa esportare.
+    const reg = await conTemplateFinti(["eventi"]);
     expect(reg.editorDisponibile("tour")).toBe(false);
     expect(reg.editorPerRubrica("tour")).toBeNull();
     expect(reg.statoRubrica("tour")).toBe("pianificata");
+  });
+
+  it("template presente ma nessun editor: non disponibile", async () => {
+    // TRAIL (finto) ha il template, non l'editor: una grafica che nessuno può
+    // riempire. Nei registri veri non esiste più un caso così: le due rubriche
+    // con template hanno entrambe un editor.
+    const reg = await conTemplateFinti(["trail"]);
+    expect(reg.editorDisponibile("trail")).toBe(false);
+    expect(reg.editorPerRubrica("trail")).toBeNull();
+    expect(reg.statoRubrica("trail")).toBe("pianificata");
   });
 
   it("con entrambi i lati la rubrica è disponibile", async () => {
@@ -113,9 +139,9 @@ describe("editor e template devono esserci entrambi", () => {
     expect(reg.statoRubrica("eventi")).toBe("disponibile");
   });
 
-  it("nemmeno divergendo si ripiega su EditorEvento", async () => {
-    const reg = await conTemplateFinti(["tour", "trail", "info"]);
-    for (const id of ["tour", "trail", "info"]) {
+  it("nemmeno divergendo si ripiega su un altro editor", async () => {
+    const reg = await conTemplateFinti(["trail", "sardegna", "info"]);
+    for (const id of ["trail", "sardegna", "info"]) {
       expect(reg.editorPerRubrica(id)).toBeNull();
     }
   });

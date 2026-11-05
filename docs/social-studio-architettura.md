@@ -1706,6 +1706,10 @@ sia cambiato niente.
 
 ## 19. Il ciclo delle bozze TOUR, senza interfaccia
 
+> **Sezione storica.** Racconta lo stato di TOUR fino a 6.3M: rubrica
+> `pianificata`, editor raggiungibile solo dal banco diagnostico. Dal capitolo
+> 6.3O quello stato non è più vero: vedi §21.
+
 6.3C prepara il modello di stato che il futuro `EditorTour` monterà: creare una
 bozza da un tour già normalizzato, scriverla, salvarla, riaprirla. Vive in
 `src/social-studio/app/useBozzaTour.js`.
@@ -2964,6 +2968,11 @@ prima, campi estranei compresi.
 
 ## 20. L'export TOUR, ancora diagnostico
 
+> **Sezione storica**, riferita allo stato di 6.3N. Le affermazioni «la rubrica
+> resta pianificata» e «si raggiunge solo dal banco» valgono per quel capitolo;
+> dal 6.3O TOUR è nello Studio ordinario (§21). I contratti dell'export descritti
+> qui (§20.1–§20.13) restano invece tutti in vigore.
+
 La 6.3N porta TOUR da «si vede» a «si esporta»: tre gesti reali — Post, Story,
 pacchetto — che producono PNG a misura piena e uno ZIP scaricabile. Resta
 **diagnostico**: si raggiunge solo dal banco, e la rubrica non compare nello
@@ -3407,3 +3416,114 @@ Tre proprietà vanno insieme, e sono tutte provate:
 La scelta editoriale già presa non cambia: una revisione ripristinata **dopo**
 una cancellazione conclusa è permessa e dichiara `gpx-blob-assente`. Qui si
 parla d'altro — di una scrittura che si infila *mentre* il file sta sparendo.
+
+---
+
+## 21. TOUR nello Studio ordinario (6.3O)
+
+Da 6.3O la rubrica TOUR si sceglie e si usa dal normale `/admin/social`, con
+l'editor, la persistenza, la Media Library, il GPX, l'anteprima, il pre-flight e
+l'export già costruiti in 6.3C–6.3N. Nessun renderer e nessun motore di export è
+stato toccato; il design approvato è invariato.
+
+### 21.1 Stato attuale
+
+- **Rubriche disponibili: due**, EVENTI e TOUR. Le altre sei restano «da
+  implementare». EVENTI resta la rubrica iniziale.
+- TOUR è disponibile per i formati **effettivamente implementati**: Post
+  1080×1350 e Story 1080×1920, variante `standard`, più il pacchetto ZIP
+  (`post`, `story`, `caption.txt` solo se contiene testo, mai GPX).
+- **Non esistono** il carosello TOUR né la Story video (§21.5).
+
+### 21.2 Il collegamento
+
+`registro-editor.js` registra `tour: EditorTourStudio`, non `EditorTour`
+nudo: senza `tours` il selettore sarebbe vuoto. `EditorTourStudio` legge i tour
+da `useSiteContent()`, passa la **base URL pubblica**
+(`https://www.sardegnatrailavventura.it`, come EVENTI) e non crea né archivio né
+fornitore di transizioni: usa quelli dello Studio. Le bozze finiscono quindi
+nell'IndexedDB dello Studio e sopravvivono al ricarico. Le bozze sono filtrate per
+rubrica (TOUR vede TOUR, EVENTI vede EVENTI); cambiare rubrica non cancella né
+mescola record.
+
+### 21.3 Due ingressi, un solo editor
+
+`EditorTour` e `ExportTour` hanno un parametro `modo` (`ordinario` |
+`diagnostico`) che cambia **solo le parole**. L'ordinario non parla di
+«diagnostico», di rubriche pianificate o di archivi di prova. Il banco
+(`BancoTour`) resta, con archivio in memoria isolato e parole coerenti.
+
+### 21.4 «Occupato» non è «sporco»
+
+Lo sporco si **chiede** (salvi? scarti? annulli?); l'occupato si **aspetta**.
+Una bozza appena salvata è pulita e può essere ancora occupata.
+
+- La guardia registrata da un editor ha un `occupato()` opzionale.
+  `useBozzaTour` lo deriva dai propri blocchi (scrittura, eliminazione,
+  cancellazione di un binario) e da quanto dichiara chi lo usa (l'esportazione,
+  compresa la pulizia GPX). EVENTI dichiara l'export.
+- **Non** conta la ricostruzione automatica del GPX dopo un'apertura: non scrive
+  e non deve rendere inutilizzabile lo Studio.
+- `guardieOccupate()` è fail-closed (una guardia che solleva conta occupata);
+  `useGuardieOccupate()` si aggiorna da sola perché chi cambia occupazione la
+  **annuncia** (`annunciaOccupazione`): nessun polling.
+- **Dove si annuncia (6.3O.1).** Non nei gesti dell'editor, ma dove l'occupazione
+  cambia davvero: l'hook annuncia quando prende e rilascia i suoi blocchi
+  (scrittura, ripristino, eliminazione, cancellazione di un binario), da chiunque
+  sia partita l'operazione — anche dalla guardia, con «Salva e continua». Annunciare
+  solo i gesti lasciava l'avviso fermo su un fatto superato: una scrittura
+  partita dalla guardia non passava da nessun gesto, e una che finiva dopo
+  l'altra attività restava invisibile. `EditorTour` annuncia solo ciò che l'hook
+  non vede, cioè l'esportazione.
+- Il guscio rifiuta il cambio rubrica con `ESITI.operazioneInCorso` e mostra un
+  avviso; la sentinella del router blocca la navigazione e mostra
+  `DialogoAttesa`, che a operazione finita diventa «Puoi continuare» senza
+  navigare da sé; «Continua» rilegge le guardie. L'annullamento dell'export resta
+  raggiungibile (dopo «Resta qui»).
+- Con occupato e sporco insieme vince l'attesa; finita l'operazione torna il
+  dialogo del lavoro non salvato.
+- **Rilettura dopo le attese (6.3O.1).** I controlli iniziali non bastano quando
+  in mezzo c'è un dialogo o una scrittura. La sentinella, dopo «Salva e
+  continua», rilegge anche le guardie occupate: se nel frattempo ne è nata una,
+  non naviga, mostra l'attesa e poi offre «Continua». `FornitoreTransizione`
+  rilegge le guardie occupate in `esegui`, il punto che applica davvero la
+  transizione — compreso lo scarto, che autorizza a perdere il lavoro non
+  salvato ma non a interrompere un'operazione —, **solo** per le richieste con
+  `rispettaOccupazione` (il cambio rubrica, che sostituisce l'editor intero). Le
+  transizioni interne a un editor (aprire un'altra bozza, ripristinare)
+  convivono per progetto con le sue operazioni: un veto generale le romperebbe.
+  Esito: `ESITI.operazioneInCorso`, con avviso nel guscio.
+
+### 21.5 Requisito registrato: Story video premium (capitolo successivo)
+
+**Non implementato in 6.3O**, nessuna dipendenza aggiunta, nessun export video
+disponibile. Va realizzato come capitolo dedicato, a partire da TOUR. Testo del
+requisito:
+
+> Oltre alla Story statica 1080×1920, deve essere disponibile una versione video
+> verticale MP4 di massimo 15 secondi, da pubblicare come Story e utilizzabile
+> anche come Reel. I testi devono entrare e succedersi con animazioni vere: un'immagine
+> ferma dentro un MP4 non soddisfa il requisito.
+> Lo stile deve comunicare il carattere premium di Sardegna Trail Avventura e dei
+> tour: movimento sobrio, fluido e preciso, dissolvenze e piccoli spostamenti
+> controllati, ritmo leggibile e tempi sufficienti per leggere. Evitare rimbalzi,
+> effetti vistosi, transizioni frenetiche e decorazioni che competono con
+> fotografia e messaggio.
+> La composizione deve rispettare il design approvato della rubrica, i testi della
+> stessa bozza e la distinzione fra fatti ed editoriale. La Story statica resta un
+> export separato.
+> Il capitolo video inizierà con una sequenza temporale e un provino animato da
+> approvare visivamente; seguiranno integrazione, preview animata ed export basati
+> sulla stessa composizione e temporizzazione.
+
+Il vecchio piano di automazione in `docs/ai-workflow/` non viene riattivato.
+
+### 21.6 Limiti residui
+
+- La persistenza dopo il ricarico è provata nel browser con IndexedDB vera; i
+  test jsdom usano un archivio in memoria e non la dimostrano.
+- Il filtro dei nodi dell'export EVENTI non è stato corretto (fuori perimetro).
+- Con lingua diversa dall'italiano `useSiteContent` restituisce tour localizzati:
+  la bozza nasce dal testo localizzato.
+- Una guardia di navigazione per «occupato» copre l'app, non la chiusura della
+  scheda (`beforeunload` resta legato al solo «sporco»).

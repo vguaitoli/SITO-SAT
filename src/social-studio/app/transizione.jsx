@@ -1,4 +1,13 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { AlertTriangle } from "lucide-react";
 import { COLORI } from "../design/tokens";
 
@@ -43,6 +52,15 @@ export const ESITI = {
   annullato: "annullato",
   occupato: "occupato",
   fallito: "fallito",
+  /**
+   * Un editor sta facendo un'operazione esclusiva — esportazione, salvataggio,
+   * ripristino, eliminazione — e la transizione **non è partita**.
+   *
+   * Non si confonde con `occupato`, che riguarda un'altra transizione già
+   * aperta: qui non c'è nessun dialogo da attendere, c'è un lavoro in corso da
+   * lasciar finire, e il gesto si ripete quando è finito.
+   */
+  operazioneInCorso: "operazione-in-corso",
 };
 
 /* ================================================================== *
@@ -68,10 +86,46 @@ export const ESITI = {
  */
 const guardieVive = new Set();
 
+/**
+ * Chi vuole sapere quando cambia **quante guardie sono occupate**.
+ *
+ * Una guardia occupata è un editor nel mezzo di un'operazione esclusiva —
+ * un'esportazione, un salvataggio, un ripristino, un'eliminazione. Non è lo
+ * stesso fatto di «sporca»: una
+ * bozza appena salvata è pulita e può essere ancora occupata, e una bozza
+ * sporca può non star facendo niente. Il registro li tiene separati perché le
+ * due domande hanno risposte diverse: lo sporco si **chiede** («salvi? scarti?»),
+ * l'occupato si **aspetta**.
+ *
+ * Niente polling: chi cambia occupazione lo annuncia con `annunciaOccupazione`,
+ * e chi legge si iscrive. Il numero di guardie occupate è l'istantanea che
+ * `useSyncExternalStore` confronta, e un intero si confronta bene.
+ */
+const ascoltatoriOccupazione = new Set();
+
+/** Dice a chi ascolta che l'occupazione di qualche guardia è cambiata. */
+export function annunciaOccupazione() {
+  for (const ascoltatore of [...ascoltatoriOccupazione]) ascoltatore();
+}
+
+/** Si iscrive ai cambi di occupazione. Restituisce come disiscriversi. */
+function iscriviAOccupazione(ascoltatore) {
+  ascoltatoriOccupazione.add(ascoltatore);
+  return () => ascoltatoriOccupazione.delete(ascoltatore);
+}
+
 /** Iscrive una guardia al registro globale. Restituisce come cancellarla. */
 function iscriviGuardia(guardia) {
   guardieVive.add(guardia);
-  return () => guardieVive.delete(guardia);
+  /*
+   * Una guardia che entra o esce può cambiare il numero di quelle occupate:
+   * lo smontaggio di un editor occupato libera chi aspettava, e va detto.
+   */
+  annunciaOccupazione();
+  return () => {
+    guardieVive.delete(guardia);
+    annunciaOccupazione();
+  };
 }
 
 /**
@@ -91,13 +145,48 @@ export function guardieSporche() {
   });
 }
 
+/**
+ * Le guardie che in questo istante stanno facendo un'operazione esclusiva.
+ *
+ * Una guardia che non sa rispondere — non ha `occupato`, o solleva — conta
+ * come **non occupata** se manca il metodo, e come **occupata** se solleva. Le
+ * due cose sono diverse: l'assenza è una guardia che non dichiara operazioni
+ * (l'editor non le ha), il sollevare è una guardia rotta, e per una guardia
+ * rotta l'unico errore irreparabile è smontare ciò che sta lavorando. Anche qui
+ * fail-closed, come per `guardieSporche`.
+ */
+export function guardieOccupate() {
+  return [...guardieVive].filter((g) => {
+    if (typeof g.occupato !== "function") return false;
+    try {
+      return Boolean(g.occupato());
+    } catch {
+      return true;
+    }
+  });
+}
+
+/**
+ * Quante guardie sono occupate, **e si aggiorna da sola** quando cambia.
+ *
+ * Serve a chi mostra «aspetta» e deve smettere di mostrarlo quando
+ * l'operazione finisce, senza chiedere ogni tanto se è finita.
+ */
+export function useGuardieOccupate() {
+  return useSyncExternalStore(iscriviAOccupazione, () => guardieOccupate().length);
+}
+
 /** Quante guardie sono iscritte adesso. Serve alle prove, non all'applicazione. */
 export const quanteGuardieVive = () => guardieVive.size;
 
 /**
  * Registra la guardia dell'editor.
  *
- * @param {{sporco: () => boolean, salva: () => Promise<boolean>, etichetta?: string}} guardia
+ * `occupato` è facoltativo e dice un'altra cosa da `sporco`: l'editor sta facendo
+ * **adesso** un'operazione che non va interrotta smontandolo. Chi non ne ha non
+ * lo dichiara, e non è mai considerato occupato.
+ *
+ * @param {{sporco: () => boolean, salva: () => Promise<boolean>, occupato?: () => boolean, etichetta?: string}} guardia
  */
 export function useRegistraGuardia(guardia) {
   const contesto = useContext(Contesto);
@@ -114,6 +203,7 @@ export function useRegistraGuardia(guardia) {
     () => ({
       sporco: () => Boolean(rif.current?.sporco?.()),
       salva: async () => Boolean(await rif.current?.salva?.()),
+      occupato: () => Boolean(rif.current?.occupato?.()),
       get etichetta() {
         return rif.current?.etichetta;
       },
@@ -224,6 +314,21 @@ export function FornitoreTransizione({ children }) {
    */
   const esegui = useCallback(
     async (viva) => {
+      /*
+       * L'ultimo controllo, **nel punto che applica davvero** la transizione.
+       *
+       * Quelli iniziali — il guscio che guarda se qualcuno è occupato, `richiedi`
+       * che guarda se c'è lavoro non salvato — valgono al momento in cui sono
+       * fatti, e in mezzo c'è un dialogo aperto o una scrittura in volo. Qui si
+       * rilegge. Vale per ogni strada che arriva a eseguire: l'editor pulito,
+       * il salvataggio riuscito e anche lo scarto, perché scartare il lavoro non
+       * salvato autorizza a perdere **quel** lavoro, non a interrompere
+       * l'operazione di qualcun altro. L'azione non parte; il salvataggio
+       * eventualmente richiesto è già avvenuto, e resta tale.
+       */
+      if (viva.rispettaOccupazione && guardieOccupate().length > 0) {
+        return concludi(viva, ESITI.operazioneInCorso);
+      }
       viva.fase = "agisce";
       setDialogo((d) => (d && d.id === viva.id ? null : d));
       try {
@@ -237,7 +342,7 @@ export function FornitoreTransizione({ children }) {
   );
 
   const richiedi = useCallback(
-    async (azione, { etichetta } = {}) => {
+    async (azione, { etichetta, rispettaOccupazione = false } = {}) => {
       /*
        * Il blocco si prende **prima** di qualunque attesa, anche quando
        * l'editor è pulito e non c'è niente da chiedere. Fra il controllo e
@@ -252,6 +357,7 @@ export function FornitoreTransizione({ children }) {
         id: (contatore.current += 1),
         etichetta: etichetta || g?.etichetta,
         azione,
+        rispettaOccupazione,
         risolvi: null,
         fase: "apre",
         annullata: false,
@@ -519,6 +625,88 @@ export function Dialogo({ dialogo, onRispondi }) {
           >
             Scarta modifiche
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * L'avviso «aspetta»: un'operazione esclusiva è in corso e la pagina non si
+ * lascia ancora.
+ *
+ * Non è `Dialogo`, e non per estetica. Quello chiede **che cosa fare del lavoro
+ * non salvato** — salvare, scartare, annullare — e qui di lavoro da decidere
+ * non ce n'è: c'è un'operazione che sta scrivendo o fotografando, e smontare
+ * l'editor adesso la lascerebbe a metà. L'unica scelta onesta è aspettare, e
+ * l'avviso offre quella.
+ *
+ * Quando l'operazione finisce (`concluso`) cambia da solo, perché chi lo guarda
+ * ha il diritto di accorgersene: dice che adesso si può uscire e offre
+ * «Continua». Non naviga da sé — l'ha chiesto una persona un minuto fa, e
+ * un'uscita che scatta da sola mentre si legge è una sorpresa.
+ *
+ * Mentre l'operazione è in corso l'avviso **non copre il modo di fermarla**:
+ * si chiude con «Resta qui» e il pulsante di annullamento dell'esportazione
+ * torna raggiungibile.
+ */
+export function DialogoAttesa({ messaggio, concluso = false, onResta, onContinua }) {
+  const primo = useRef(null);
+
+  useEffect(() => {
+    primo.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const daTastiera = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onResta();
+      }
+    };
+    window.addEventListener("keydown", daTastiera);
+    return () => window.removeEventListener("keydown", daTastiera);
+  }, [onResta]);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="attesa-titolo"
+      data-transizione="attesa"
+      data-fase={concluso ? "conclusa" : "in-corso"}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6"
+    >
+      <div className="w-full max-w-md border border-[var(--border-on-dark)] bg-[var(--obsidian)] p-5">
+        <h2
+          id="attesa-titolo"
+          className="mb-2 flex items-start gap-2 font-button text-xs uppercase tracking-[0.2em] text-[var(--accent-soft)]"
+        >
+          <AlertTriangle size={14} className="mt-0.5 flex-none" aria-hidden="true" />
+          {concluso ? "Puoi continuare" : "Operazione in corso"}
+        </h2>
+        <p className="mb-4 font-body text-xs leading-snug text-granite-mist/70" role="status">
+          {messaggio}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            ref={primo}
+            type="button"
+            onClick={onResta}
+            className="btn-mech border border-[var(--border-on-dark)] px-3 py-2 font-button text-[10px] uppercase tracking-[0.16em] transition-colors hover:border-[var(--accent)]"
+          >
+            Resta qui
+          </button>
+          {concluso && onContinua && (
+            <button
+              type="button"
+              onClick={onContinua}
+              className="btn-mech border px-3 py-2 font-button text-[10px] uppercase tracking-[0.16em] transition-colors"
+              style={{ borderColor: COLORI.verdeChiaro, color: COLORI.verdeChiaro }}
+            >
+              Continua
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -6,7 +6,12 @@ import {
   slotDellaRubrica,
 } from "../media/slot";
 import { analizzaGpx } from "../motori/gpx";
-import { ESITI, useRegistraGuardia, useRichiediTransizione } from "./transizione";
+import {
+  ESITI,
+  annunciaOccupazione,
+  useRegistraGuardia,
+  useRichiediTransizione,
+} from "./transizione";
 import { contenutoVuoto, ritaglio as schemaRitaglio } from "../fondamenta/schema";
 import {
   confrontaTourConLaFonte,
@@ -350,8 +355,13 @@ function fonteConfrontabile(contenuto, tour) {
   return identitaCompatibile(contenuto, tour) && Boolean(contenuto.fonte.istantanea);
 }
 
-/** @param {{urlBase?: string}} opzioni */
-export function useBozzaTour({ urlBase = "" } = {}) {
+/**
+ * @param {object} [opzioni]
+ * @param {string} [opzioni.urlBase]  la base con cui l'adapter compone l'URL
+ * @param {() => boolean} [opzioni.occupato]  operazioni esclusive che l'hook non
+ *   vede, dette da chi lo usa — oggi l'esportazione e la sua pulizia GPX
+ */
+export function useBozzaTour({ urlBase = "", occupato: occupatoEsterno } = {}) {
   const { archivio } = useArchivio();
   const richiedi = useRichiediTransizione();
 
@@ -1187,9 +1197,19 @@ export function useBozzaTour({ urlBase = "" } = {}) {
       if (scritturaRif.current === mia) {
         scritturaRif.current = null;
         scritturaIdRif.current = null;
+        annunciaOccupazione();
       }
     });
     scritturaRif.current = mia;
+    /*
+     * Il blocco è anche **occupazione** della guardia, e chi aspetta deve
+     * saperlo quando nasce e quando finisce, da chiunque sia partita la
+     * scrittura — un gesto dell'editor o il «Salva e continua» di un dialogo.
+     * L'annuncio vive qui, dove il blocco cambia, e non nei gesti: un gesto
+     * che non passa da lì lascerebbe l'avviso di attesa fermo su un fatto
+     * superato.
+     */
+    annunciaOccupazione();
     return mia;
   }, [scrivi]);
 
@@ -1377,9 +1397,11 @@ export function useBozzaTour({ urlBase = "" } = {}) {
         if (scritturaRif.current === mia) {
           scritturaRif.current = null;
           scritturaIdRif.current = null;
+          annunciaOccupazione();
         }
       });
       scritturaRif.current = mia;
+      annunciaOccupazione();
 
       const salvato = await mia;
       if (!salvato) {
@@ -1591,6 +1613,7 @@ export function useBozzaTour({ urlBase = "" } = {}) {
       const sessioneAllInizio = sessioneRif.current;
       const modificheAllInizio = modificheRif.current;
       eliminazioneRif.current = id;
+      annunciaOccupazione();
       try {
         let letto = null;
         try {
@@ -1651,6 +1674,7 @@ export function useBozzaTour({ urlBase = "" } = {}) {
         return { codice };
       } finally {
         eliminazioneRif.current = null;
+        annunciaOccupazione();
       }
     },
     [archivio, ricarica, segnaSporco],
@@ -1774,6 +1798,7 @@ export function useBozzaTour({ urlBase = "" } = {}) {
      * poter cambiare niente.
      */
     cancellazioneBlobRif.current = { id: idBozza ?? null, idBlob };
+    annunciaOccupazione();
     try {
       const prova = await provaCheSiaOrfano(idBlob, idBozza);
       if (!prova.orfano) return { fatto: false, codice: prova.codice };
@@ -1785,7 +1810,10 @@ export function useBozzaTour({ urlBase = "" } = {}) {
       return { fatto: true };
     } finally {
       // Sempre: il blocco lo rilascia l'operazione che l'ha preso.
-      if (cancellazioneBlobRif.current?.idBlob === idBlob) cancellazioneBlobRif.current = null;
+      if (cancellazioneBlobRif.current?.idBlob === idBlob) {
+        cancellazioneBlobRif.current = null;
+        annunciaOccupazione();
+      }
     }
   }, [archivio, provaCheSiaOrfano]);
 
@@ -1936,6 +1964,29 @@ export function useBozzaTour({ urlBase = "" } = {}) {
     // Dal riferimento, non dallo stato: vedi `sporcoRif`.
     sporco: () => sporcoRif.current,
     salva: async () => Boolean(await salva()),
+    /*
+     * «Occupato» non è «sporco»: una bozza appena salvata è pulita e la sua
+     * scrittura può essere ancora in volo, e un'esportazione non sporca niente.
+     * Smontare l'editor in quei momenti lascerebbe l'operazione a metà, senza
+     * nessuno che ne riporti l'esito.
+     *
+     * Le operazioni che l'hook conosce sono i suoi blocchi — una scrittura,
+     * un'eliminazione, la cancellazione di un binario — letti **dai
+     * riferimenti**, gli stessi che già tengono fuori le operazioni in
+     * conflitto. Quelle che vivono fuori dall'hook, come l'esportazione, le
+     * dice chi lo usa.
+     *
+     * **Non** ne fa parte `gpxInVoloRif`: è la ricostruzione della traccia, che
+     * parte da sola dopo un'apertura, non scrive niente e non deve rendere
+     * inutilizzabile lo Studio mentre un file grande si rilegge.
+     */
+    occupato: () =>
+      Boolean(
+        scritturaRif.current ||
+          eliminazioneRif.current ||
+          cancellazioneBlobRif.current ||
+          occupatoEsterno?.(),
+      ),
     etichetta: "Questa azione",
   });
 

@@ -268,10 +268,10 @@ export default function AnteprimaTour() {
       </div>
 
       <p className="mb-5 font-body text-xs leading-relaxed text-granite-mist/60">
-        Prototipo della rubrica 01 / TOUR, variante <strong>standard</strong>. I template sono
-        registrati e l&apos;editor diagnostico esporta; la rubrica resta comunque pianificata,
-        perché non è nel registro degli editor. Da <em>qui</em> non si esporta un pacchetto e non
-        si apre nessun editor: questo è il banco visivo. Testi e numeri sono sintetici.
+        Prototipo della rubrica 01 / TOUR, variante <strong>standard</strong>. Per lavorare
+        davvero apri la rubrica TOUR dall&apos;elenco delle rubriche. Da <em>qui</em> non si
+        esporta un pacchetto e non si apre nessun editor: questo è il banco visivo. Testi e
+        numeri sono sintetici.
       </p>
 
       <div className="mb-5 flex flex-wrap items-center gap-3">

@@ -32,7 +32,7 @@ import { attendiUnFrame } from "../motori/export/cattura";
 import EsitoExport from "./EsitoExport";
 import { useLavoroExport } from "./useLavoroExport";
 import { etichettaExport, PACCHETTO } from "./pacchetto";
-import { useRegistraGuardia, useRichiediTransizione } from "./transizione";
+import { annunciaOccupazione, useRegistraGuardia, useRichiediTransizione } from "./transizione";
 import { COLORI } from "../design/tokens";
 
 /**
@@ -288,9 +288,23 @@ export default function EditorEvento() {
    * quando la risposta è superata — ed è quel booleano a decidere se la
    * transizione può proseguire.
    */
+  /*
+   * L'esportazione in corso, per la guardia. `occupato` viene dal ciclo di
+   * export, dichiarato più sotto: lo si legge da un riferimento, che la guardia
+   * può interrogare quando serve senza dipendere dall'ordine delle
+   * dichiarazioni.
+   */
+  const esportInCorsoRif = useRef(false);
+
   useRegistraGuardia({
     sporco: () => sporco,
     salva: async () => Boolean(await scriviNellArchivio(contenutoRif.current)),
+    /*
+     * Un editor pulito che sta esportando non ha niente da salvare, ma smontarlo
+     * lascerebbe la cattura a metà: «occupato» è una domanda diversa da
+     * «sporco», e chi cambia rubrica o pagina la fa separatamente.
+     */
+    occupato: () => esportInCorsoRif.current,
     etichetta: "Questa azione",
   });
 
@@ -858,6 +872,12 @@ export default function EditorEvento() {
   const {
     richiesta, avanzamento, daConfermare, occupato, chiedi: chiediExport, annulla, chiudiConferma,
   } = useLavoroExport({ esegui, attendiPronto });
+
+  /* Allinea il riferimento che la guardia legge, e lo annuncia a chi ascolta. */
+  esportInCorsoRif.current = occupato;
+  useEffect(() => {
+    annunciaOccupazione();
+  }, [occupato]);
 
 
   /**

@@ -4,7 +4,7 @@ import { act } from "react-dom/test-utils";
 import { Link, RouterProvider, createMemoryRouter, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import SentinellaNavigazione from "./SentinellaNavigazione";
-import { useRegistraGuardia, quanteGuardieVive } from "./transizione";
+import { annunciaOccupazione, useRegistraGuardia, quanteGuardieVive } from "./transizione";
 
 /**
  * La protezione del lavoro non salvato durante la navigazione.
@@ -46,6 +46,7 @@ const respiro = async () => {
 const testo = () => contenitore.textContent || "";
 const qa = (sel) => [...contenitore.querySelectorAll(sel)];
 const dialogo = () => contenitore.querySelector('[data-transizione="dialogo"]');
+const attesa = () => contenitore.querySelector('[data-transizione="attesa"]');
 
 const premi = async (nome) => {
   const b = qa("button, a").find((x) => (x.textContent || "").trim() === nome);
@@ -76,12 +77,18 @@ const rinviata = () => {
  * una volta sola». Con `sospensione` la scrittura resta aperta finché la prova
  * non la chiude: è la finestra in cui succede tutto ciò che questo file misura.
  */
-function creaEditor(nome, { sporco = false, riesce = true, lancia = false } = {}) {
-  const stato = { sporco, riesce, lancia, salvate: 0, sospensione: null, durante: null };
+function creaEditor(nome, { sporco = false, riesce = true, lancia = false, occupato = false } = {}) {
+  const stato = {
+    sporco, riesce, lancia, occupato, occupatoLancia: false, salvate: 0, sospensione: null, durante: null,
+  };
   function Editor() {
     useRegistraGuardia({
       etichetta: nome,
       sporco: () => stato.sporco,
+      occupato: () => {
+        if (stato.occupatoLancia) throw new Error(`${nome}: occupato() è esploso`);
+        return stato.occupato;
+      },
       salva: async () => {
         stato.salvate += 1;
         if (stato.sospensione) await stato.sospensione.promessa;
@@ -699,5 +706,227 @@ describe("due risposte ravvicinate, e continuazioni superate", () => {
     await premi("Salva e continua");
     expect(a.stato.salvate).toBe(2);
     expect(dove(router)).toBe("/altrove");
+  });
+});
+
+/* ================================================================== *
+ * «Occupato» non è «sporco»
+ * ================================================================== */
+
+/**
+ * Un'esportazione, un salvataggio, un ripristino o un'eliminazione in corso non
+ * lasciano lavoro da decidere — la bozza può essere pulita — ma smontare
+ * l'editor le lascerebbe a metà. La sentinella le tratta come una cosa a parte:
+ * non chiede «salvi o scarti?», dice di aspettare.
+ */
+describe("un'operazione esclusiva in corso trattiene la navigazione", () => {
+  /** Fa finire l'operazione e lo annuncia, come fa un editor vero. */
+  const finisce = async (editor) => {
+    await act(async () => {
+      editor.stato.occupato = false;
+      annunciaOccupazione();
+    });
+    await respiro();
+  };
+
+  it("pulito ma occupato: la navigazione non parte e compare l'avviso di attesa", async () => {
+    const a = creaEditor("TOUR", { occupato: true });
+    const router = await monta([a]);
+
+    await premi("Link interno");
+
+    expect(attesa()).toBeTruthy();
+    expect(attesa().dataset.fase).toBe("in-corso");
+    // Niente dialogo del lavoro non salvato: non c'è lavoro non salvato.
+    expect(dialogo()).toBeFalsy();
+    expect(dove(router)).toBe("/studio");
+    expect(suStudio()).toBe(true);
+    // E non si è salvato niente.
+    expect(a.stato.salvate).toBe(0);
+  });
+
+  it("«Resta qui» lascia tutto dov'è; a operazione finita la navigazione passa", async () => {
+    const a = creaEditor("TOUR", { occupato: true });
+    const router = await monta([a]);
+
+    await premi("Link interno");
+    await premi("Resta qui");
+    expect(attesa()).toBeFalsy();
+    expect(dove(router)).toBe("/studio");
+
+    await finisce(a);
+    await premi("Link interno");
+    expect(attesa()).toBeFalsy();
+    expect(dove(router)).toBe("/altrove");
+  });
+
+  it("Esc vale «Resta qui»", async () => {
+    const a = creaEditor("TOUR", { occupato: true });
+    const router = await monta([a]);
+
+    await premi("Link interno");
+    await tasto("Escape");
+    expect(attesa()).toBeFalsy();
+    expect(dove(router)).toBe("/studio");
+  });
+
+  it("sporco e occupato insieme: vince l'attesa, e non si propone di salvare", async () => {
+    const a = creaEditor("TOUR", { sporco: true, occupato: true });
+    const router = await monta([a]);
+
+    await premi("Link interno");
+
+    expect(attesa()).toBeTruthy();
+    expect(dialogo()).toBeFalsy();
+    // Il pulsante «Salva e continua» non c'è: salvare mentre si sta già
+    // scrivendo è proprio la corsa che il resto del sistema evita.
+    expect(qa("button").some((b) => /Salva e continua/.test(b.textContent))).toBe(false);
+    expect(a.stato.salvate).toBe(0);
+    expect(dove(router)).toBe("/studio");
+
+    // Finita l'operazione, resta il lavoro non salvato: torna il dialogo di sempre.
+    await finisce(a);
+    expect(attesa()).toBeFalsy();
+    expect(dialogo()).toBeTruthy();
+    expect(dove(router)).toBe("/studio");
+  });
+
+  it("se l'operazione finisce con l'avviso aperto, lo dice e offre «Continua»; non naviga da sé", async () => {
+    const a = creaEditor("TOUR", { occupato: true });
+    const router = await monta([a]);
+
+    await premi("Link interno");
+    expect(attesa().dataset.fase).toBe("in-corso");
+    expect(qa("button").some((b) => b.textContent.trim() === "Continua")).toBe(false);
+
+    await finisce(a);
+    expect(attesa().dataset.fase).toBe("conclusa");
+    expect(dove(router)).toBe("/studio");
+
+    await premi("Continua");
+    expect(dove(router)).toBe("/altrove");
+    expect(attesa()).toBeFalsy();
+  });
+
+  it("«Continua» rilegge le guardie: se è tornato lavoro non salvato, non naviga", async () => {
+    const a = creaEditor("TOUR", { occupato: true });
+    const router = await monta([a]);
+
+    await premi("Link interno");
+    await finisce(a);
+    expect(attesa().dataset.fase).toBe("conclusa");
+
+    // Fra l'avviso e il clic è nato lavoro non salvato.
+    a.stato.sporco = true;
+    await premi("Continua");
+
+    expect(dove(router)).toBe("/studio");
+    // L'avviso si è ridisegnato sullo stato vero: adesso c'è da decidere.
+    expect(attesa()).toBeFalsy();
+    expect(dialogo()).toBeTruthy();
+  });
+
+  it("«Continua» rilegge le guardie: se è ripartita un'operazione, non naviga", async () => {
+    const a = creaEditor("TOUR", { occupato: true });
+    const router = await monta([a]);
+
+    await premi("Link interno");
+    await finisce(a);
+    expect(attesa().dataset.fase).toBe("conclusa");
+
+    // Un'altra operazione parte, e nessuno ha ancora annunciato niente.
+    a.stato.occupato = true;
+    await premi("Continua");
+
+    expect(dove(router)).toBe("/studio");
+    expect(attesa().dataset.fase).toBe("in-corso");
+  });
+
+  it("un cambio di sola query non smonta niente e non si ferma, nemmeno da occupato", async () => {
+    const a = creaEditor("TOUR", { occupato: true });
+    const router = await monta([a]);
+
+    await premi("Solo query");
+    expect(attesa()).toBeFalsy();
+    expect(router.state.location.search).toBe("?vista=due");
+  });
+
+  it("una guardia che solleva rispondendo «occupato?» conta come occupata", async () => {
+    const a = creaEditor("TOUR");
+    a.stato.occupatoLancia = true;
+    const router = await monta([a]);
+
+    await premi("Link interno");
+    expect(attesa()).toBeTruthy();
+    expect(dove(router)).toBe("/studio");
+  });
+
+  it("con due editor basta uno occupato; finché ce n'è uno solo l'avviso resta", async () => {
+    const a = creaEditor("EVENTI", { occupato: true });
+    const b = creaEditor("TOUR", { occupato: true });
+    const router = await monta([a, b]);
+
+    await premi("Link interno");
+    expect(attesa().dataset.fase).toBe("in-corso");
+
+    await finisce(a);
+    expect(attesa().dataset.fase).toBe("in-corso");
+    expect(dove(router)).toBe("/studio");
+
+    await finisce(b);
+    expect(attesa().dataset.fase).toBe("conclusa");
+  });
+});
+
+/* ================================================================== *
+ * Dopo «Salva e continua» si rileggono anche le operazioni
+ * ================================================================== */
+
+describe("«Salva e continua» non naviga se nel frattempo è sopraggiunta un'operazione", () => {
+  it("navigazione con lavoro sporco; salvataggio sospeso; un'altra guardia si occupa; salvataggio concluso", async () => {
+    const a = creaEditor("TOUR", { sporco: true });
+    const b = creaEditor("EVENTI");
+    const router = await monta([a, b]);
+
+    await premi("Link interno");
+    expect(dialogo()).toBeTruthy();
+
+    a.stato.sospensione = rinviata();
+    await premi("Salva e continua");
+    expect(dialogo().dataset.fase).toBe("salva");
+
+    // Sopraggiunge un'operazione esclusiva dell'altro editor.
+    b.stato.occupato = true;
+    await sblocca(a.stato.sospensione);
+
+    // Nessuna guardia è più sporca, ma una è occupata: non si naviga.
+    expect(a.stato.salvate).toBe(1);
+    expect(dove(router)).toBe("/studio");
+    expect(attesa()).toBeTruthy();
+    expect(attesa().dataset.fase).toBe("in-corso");
+
+    // Finita quella sopraggiunta: si offre di continuare, senza navigare da sé.
+    await act(async () => {
+      b.stato.occupato = false;
+      annunciaOccupazione();
+    });
+    await respiro();
+    expect(dove(router)).toBe("/studio");
+    expect(attesa().dataset.fase).toBe("conclusa");
+    await premi("Continua");
+    expect(dove(router)).toBe("/altrove");
+  });
+
+  it("senza ostacoli il normale «Salva e continua» naviga", async () => {
+    const a = creaEditor("TOUR", { sporco: true });
+    const b = creaEditor("EVENTI");
+    const router = await monta([a, b]);
+
+    await premi("Link interno");
+    await premi("Salva e continua");
+
+    expect(a.stato.salvate).toBe(1);
+    expect(dove(router)).toBe("/altrove");
+    expect(attesa()).toBeFalsy();
   });
 });

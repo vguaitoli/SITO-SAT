@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Lock } from "lucide-react";
 import { FornitoreArchivio } from "./ContestoArchivio";
 import StatoArchivio from "./StatoArchivio";
@@ -6,17 +6,27 @@ import { CATEGORIE, ELENCO_CATEGORIE } from "../design/categorie";
 import { brandLockAttivo } from "../fondamenta/brand-lock";
 import StressTest from "./StressTest";
 import { editorPerRubrica, statoRubrica } from "./registro-editor";
-import { ESITI, FornitoreTransizione, useRichiediTransizione } from "./transizione";
+import {
+  ESITI,
+  FornitoreTransizione,
+  guardieOccupate,
+  useGuardieOccupate,
+  useRichiediTransizione,
+} from "./transizione";
 import SentinellaNavigazione from "./SentinellaNavigazione";
 
 /**
  * STA Social Studio — guscio dell'applicazione.
  *
  * Design system, Brand Lock, Template Engine, anteprima dal vivo e pre-flight
- * sono in piedi e collegati fra loro. La rubrica EVENTI è completa da un capo
- * all'altro — bozze persistenti, Media Library con metadata, GPX reale, caption
- * con Fact Lock, pacchetto esportabile. Le altre sette rubriche hanno il
- * framework ma non i template.
+ * sono in piedi e collegati fra loro. Due rubriche si possono aprire e usare da
+ * un capo all'altro — bozze persistenti, Media Library con metadata, GPX reale,
+ * pacchetto esportabile:
+ *
+ * - **EVENTI**, che è la rubrica con cui lo Studio si apre;
+ * - **TOUR**, con Post e Story nella variante standard.
+ *
+ * Le altre sei hanno il framework ma non l'editor, e restano «da implementare».
  */
 export default function Studio() {
   /*
@@ -65,7 +75,11 @@ export default function Studio() {
 
 const ContestoNavigazione = createContext(null);
 
-/** La rubrica da cui si parte. Le altre sette non sono ancora apribili. */
+/**
+ * La rubrica da cui si parte. EVENTI resta la prima anche ora che TOUR si può
+ * aprire: chi entra nello Studio ritrova ciò che ha sempre trovato, e passa a
+ * TOUR con un gesto esplicito.
+ */
 export const RUBRICA_INIZIALE = "eventi";
 
 /**
@@ -77,10 +91,33 @@ export const RUBRICA_INIZIALE = "eventi";
  * non è implementata farebbe comparire un dialogo per una transizione che non
  * potrà avvenire — e, se si scegliesse «Scarta», butterebbe via il lavoro per
  * niente.
+ *
+ * ## Occupato, non solo sporco
+ *
+ * Fra la destinazione e la richiesta di permesso c'è un terzo controllo: se un
+ * editor sta facendo un'operazione esclusiva — un'esportazione, un
+ * salvataggio, un ripristino, un'eliminazione — il cambio **non parte**. Un
+ * editor pulito non ha niente da chiedere, ma smontarlo mentre fotografa o
+ * scrive lascerebbe l'operazione a metà e senza nessuno che ne riporti
+ * l'esito. «Sporco» non sostituisce «occupato»: sono due domande, una si
+ * chiede e l'altra si aspetta. Si dice che bisogna aspettare, e basta: quando
+ * l'operazione finisce l'avviso sparisce da solo, senza polling.
  */
 function Navigazione({ children }) {
   const [rubricaAperta, setRubricaAperta] = useState(RUBRICA_INIZIALE);
+  const [inAttesa, setInAttesa] = useState(false);
   const richiedi = useRichiediTransizione();
+  /* Si aggiorna quando un editor comincia o finisce un'operazione. */
+  const occupate = useGuardieOccupate();
+
+  /*
+   * L'avviso appartiene a **un tentativo**, non allo stato dell'editor: quando
+   * l'operazione finisce deve sparire, e se un'altra ne parte più tardi non
+   * deve ricomparire per un cambio che nessuno ha chiesto.
+   */
+  useEffect(() => {
+    if (occupate === 0) setInAttesa(false);
+  }, [occupate]);
 
   const vaiA = useCallback(
     async (id) => {
@@ -90,19 +127,44 @@ function Navigazione({ children }) {
        * chiede niente. È il registro a decidere, non questa funzione.
        */
       if (statoRubrica(id) !== "disponibile") return { esito: "indisponibile" };
-      return richiedi(() => setRubricaAperta(id), {
+      /*
+       * L'operazione esclusiva si legge **adesso**, dal registro, e non da uno
+       * stato: fra il clic e il render un'esportazione può essere partita.
+       */
+      if (guardieOccupate().length > 0) {
+        setInAttesa(true);
+        return { esito: ESITI.operazioneInCorso };
+      }
+      setInAttesa(false);
+      const risposta = await richiedi(() => setRubricaAperta(id), {
         etichetta: `Aprire la rubrica ${CATEGORIE[id]?.nome || id}`,
+        // Sostituisce l'editor intero: nessuna operazione deve restare a metà.
+        rispettaOccupazione: true,
       });
+      /*
+       * Un'operazione può essere sopraggiunta durante il dialogo: il fornitore
+       * l'ha rilevata nel punto in cui avrebbe applicato il cambio, e l'avviso
+       * deve dirlo come quando la si trova subito.
+       */
+      if (risposta?.esito === ESITI.operazioneInCorso) setInAttesa(true);
+      return risposta;
     },
     [rubricaAperta, richiedi],
   );
 
-  const valore = useMemo(() => ({ rubricaAperta, vaiA }), [rubricaAperta, vaiA]);
+  const attesa = inAttesa && occupate > 0;
+  const valore = useMemo(() => ({ rubricaAperta, vaiA, attesa }), [rubricaAperta, vaiA, attesa]);
   return <ContestoNavigazione.Provider value={valore}>{children}</ContestoNavigazione.Provider>;
 }
 
 function useNavigazione() {
-  return useContext(ContestoNavigazione) || { rubricaAperta: RUBRICA_INIZIALE, vaiA: async () => ({ esito: ESITI.fatto }) };
+  return (
+    useContext(ContestoNavigazione) || {
+      rubricaAperta: RUBRICA_INIZIALE,
+      vaiA: async () => ({ esito: ESITI.fatto }),
+      attesa: false,
+    }
+  );
 }
 
 /**
@@ -173,7 +235,7 @@ function EditorAperto() {
  *
  * Mostra due cose che non vanno confuse: le varianti **previste**, che sono il
  * piano editoriale dichiarato in `categorie.js`, e lo stato, che dice cosa si
- * può davvero aprire oggi. Sette rubriche su otto sono previste e non ancora
+ * può davvero aprire oggi. Sei rubriche su otto sono previste e non ancora
  * costruite, e la card lo dice invece di lasciarlo intendere.
  */
 function CardRubrica({ rubrica: c }) {
@@ -208,7 +270,7 @@ function CardRubrica({ rubrica: c }) {
       </span>
       {/*
         Solo le rubriche con editor **e** template sono un pulsante: le altre
-        sette restano un'etichetta, così non c'è nulla da premere che poi non
+        sei restano un'etichetta, così non c'è nulla da premere che poi non
         succede. Il cambio passa da `vaiA`, che chiede prima al registro e poi
         a chi ha lavoro aperto.
       */}
@@ -235,11 +297,28 @@ function CardRubrica({ rubrica: c }) {
 }
 
 function Rubriche() {
+  const { attesa } = useNavigazione();
   return (
     <section className="border border-[var(--border-on-dark)] p-5">
       <h2 className="mb-4 font-button text-xs uppercase tracking-[0.2em] text-[var(--accent-soft)]">
         Le otto rubriche
       </h2>
+      {/*
+        Il cambio è stato rifiutato perché un'operazione è in corso: si dice che
+        bisogna aspettare, e che cosa fare se è un'esportazione. Sparisce da
+        solo quando l'operazione finisce.
+      */}
+      {attesa && (
+        <p
+          role="status"
+          data-avviso="operazione-in-corso"
+          className="mb-4 font-body text-xs leading-snug"
+          style={{ color: "#E2857A" }}
+        >
+          C&apos;è un&apos;operazione in corso nell&apos;editor: aspetta che finisca prima di cambiare
+          rubrica. Se è un&apos;esportazione puoi annullarla dal suo pannello.
+        </p>
+      )}
       <ol className="grid grid-cols-2 gap-px bg-[var(--border-on-dark)] sm:grid-cols-4">
         {ELENCO_CATEGORIE.map((c) => (
           <CardRubrica key={c.id} rubrica={c} />

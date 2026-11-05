@@ -508,21 +508,24 @@ describe("chiudere l'editor è una transizione come le altre", () => {
  * Quel che questo capitolo non cambia
  * ================================================================== */
 
-describe("l'editor diagnostico non abilita TOUR", () => {
+describe("TOUR è nel registro degli editor", () => {
   /**
-   * Da 6.3N i template ci sono, l'editor no.
+   * Da 6.3O la rubrica ha **entrambi** i lati.
    *
-   * È la metà della verità che `registro-editor.js` fa rispettare senza essere
-   * stato toccato: pretende **entrambi** i lati, e con uno solo la rubrica
-   * resta `pianificata`. Registrare i template non apre nessuna porta.
+   * `registro-editor.js` pretende un editor e almeno un template: i template
+   * c'erano da 6.3N, l'editor entra in 6.3O. Si apre con il cablaggio ordinario
+   * e non con `EditorTour` nudo, che senza i tour del sito non saprebbe da dove
+   * cominciare.
    */
-  it("ha i template ma non l'editor, e la rubrica resta pianificata", async () => {
+  it("ha i template e l'editor, e la rubrica è disponibile", async () => {
     await monta();
     await creaDa(TOUR.slug);
 
-    expect(editorPerRubrica("tour")).toBeNull();
-    expect(editorDisponibile("tour")).toBe(false);
-    expect(statoRubrica("tour")).toBe("pianificata");
+    expect(editorPerRubrica("tour")).toBeTruthy();
+    // Non `EditorTour` nudo: senza il cablaggio il selettore dei tour sarebbe vuoto.
+    expect(editorPerRubrica("tour")).not.toBe(EditorTour);
+    expect(editorDisponibile("tour")).toBe(true);
+    expect(statoRubrica("tour")).toBe("disponibile");
     expect(templateDisponibile("tour", "post", "standard")).toBe(true);
     expect(templateDisponibile("tour", "story", "standard")).toBe(true);
     // EVENTI non cambia: continua ad avere il suo editor.

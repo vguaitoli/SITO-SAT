@@ -34,9 +34,10 @@ import { CATEGORIE, formatoValido, varianteValida } from "./categorie";
  * editoriale ma per cui nessuno ha scritto un renderer.
  *
  * Registrare i template **non** apre la rubrica. `app/registro-editor.js`
- * pretende entrambi i lati — un editor *e* almeno un template — e l'editor
- * TOUR non è ancora registrato: `statoRubrica("tour")` resta `pianificata`.
- * Sono due fatti distinti e vanno tenuti distinti: «si può disegnare» non
+ * pretende entrambi i lati — un editor *e* almeno un template — ed è per
+ * questo che TOUR, con i template registrati già da 6.3N, è rimasta
+ * `pianificata` finché l'editor non è entrato nel registro degli editor, in
+ * 6.3O. Sono due fatti distinti e vanno tenuti distinti: «si può disegnare» non
  * significa «si può aprire».
  */
 const IMPLEMENTATI = Object.freeze([

@@ -5,6 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ESITI,
   FornitoreTransizione,
+  annunciaOccupazione,
+  guardieOccupate,
+  guardieSporche,
+  useGuardieOccupate,
   useRegistraGuardia,
   useRichiediTransizione,
 } from "./transizione";
@@ -746,5 +750,287 @@ describe("il dialogo del fornitore non è cambiato", () => {
       bottone("Annulla").click();
       await promessa;
     });
+  });
+});
+
+/* ================================================================== *
+ * «Occupato» accanto a «sporco»
+ * ================================================================== */
+
+describe("le guardie occupate, separate da quelle sporche", () => {
+  /** Un editor finto che registra una guardia e può cambiare occupazione. */
+  const creaEditore = ({ occupato = false, sporco = false, lancia = false } = {}) => {
+    const stato = { occupato, sporco, lancia };
+    function Editore() {
+      useRegistraGuardia({
+        sporco: () => stato.sporco,
+        salva: async () => true,
+        occupato: () => {
+          if (stato.lancia) throw new Error("rotta");
+          return stato.occupato;
+        },
+      });
+      return <div data-editore="1" />;
+    }
+    return { stato, Editore };
+  };
+
+  /** Mostra quante guardie sono occupate, come farebbe chi mostra l'avviso. */
+  function Contatore() {
+    const n = useGuardieOccupate();
+    return <output data-occupate={n}>{n}</output>;
+  }
+  const contate = () => Number(contenitore.querySelector("[data-occupate]").dataset.occupate);
+
+  it("occupato e sporco sono due domande, con risposte indipendenti", async () => {
+    const pulita = creaEditore({ occupato: true });
+    const sporca = creaEditore({ sporco: true });
+    await act(async () => {
+      radice.render(
+        <>
+          <pulita.Editore />
+          <sporca.Editore />
+        </>,
+      );
+    });
+
+    expect(guardieOccupate()).toHaveLength(1);
+    expect(guardieSporche()).toHaveLength(1);
+    // Non sono la stessa guardia: pulita-e-occupata, sporca-e-libera.
+    expect(guardieOccupate()[0].occupato()).toBe(true);
+    expect(guardieOccupate()[0].sporco()).toBe(false);
+  });
+
+  it("una guardia che solleva rispondendo «occupato?» conta come occupata", async () => {
+    const rotta = creaEditore({ lancia: true });
+    await act(async () => {
+      radice.render(<rotta.Editore />);
+    });
+    expect(guardieOccupate()).toHaveLength(1);
+  });
+
+  it("legge sempre l'ultima versione dell'editor, senza registrarsi di nuovo", async () => {
+    let valore = false;
+    function Editore({ rivista }) {
+      useRegistraGuardia({ sporco: () => false, salva: async () => true, occupato: () => rivista && valore });
+      return null;
+    }
+    await act(async () => radice.render(<Editore rivista={false} />));
+    expect(guardieOccupate()).toHaveLength(0);
+
+    valore = true;
+    // Stessa istanza, nuova chiusura: la guardia stabile deve usare la nuova.
+    await act(async () => radice.render(<Editore rivista />));
+    expect(guardieOccupate()).toHaveLength(1);
+  });
+
+  it("chi ascolta si aggiorna quando l'editor annuncia, senza polling", async () => {
+    const a = creaEditore({ occupato: true });
+    await act(async () => {
+      radice.render(
+        <>
+          <Contatore />
+          <a.Editore />
+        </>,
+      );
+    });
+    expect(contate()).toBe(1);
+
+    await act(async () => {
+      a.stato.occupato = false;
+      annunciaOccupazione();
+    });
+    expect(contate()).toBe(0);
+
+    await act(async () => {
+      a.stato.occupato = true;
+      annunciaOccupazione();
+    });
+    expect(contate()).toBe(1);
+  });
+
+  it("senza annuncio il numero non cambia: la notifica è dell'editor, non un sondaggio", async () => {
+    const a = creaEditore({ occupato: true });
+    await act(async () => {
+      radice.render(
+        <>
+          <Contatore />
+          <a.Editore />
+        </>,
+      );
+    });
+    expect(contate()).toBe(1);
+
+    // Cambia lo stato dell'editor ma nessuno lo dice: il valore mostrato resta
+    // quello dell'ultimo render, e lo mostra così perché nessun timer lo rilegge.
+    a.stato.occupato = false;
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(contate()).toBe(1);
+  });
+
+  it("lo smontaggio di un editor occupato libera chi aspettava", async () => {
+    const a = creaEditore({ occupato: true });
+    /*
+     * Il contatore è memoizzato e **non** dipende dal genitore: se il genitore
+     * lo ridisegnasse, rileggerebbe da sé il numero e il test non distinguerebbe
+     * uno smontaggio annunciato da uno che nessuno ha detto a nessuno.
+     */
+    const ContatoreFermo = React.memo(Contatore);
+    const comando = { smonta: null };
+    function Genitore() {
+      const [montato, setMontato] = React.useState(true);
+      comando.smonta = () => setMontato(false);
+      return (
+        <>
+          <ContatoreFermo />
+          {montato && <a.Editore />}
+        </>
+      );
+    }
+    await act(async () => {
+      radice.render(<Genitore />);
+    });
+    expect(contate()).toBe(1);
+
+    await act(async () => comando.smonta());
+    expect(guardieOccupate()).toHaveLength(0);
+    expect(contate()).toBe(0);
+  });
+
+  it("l'esito «operazione in corso» è distinto da «occupato»", () => {
+    expect(ESITI.operazioneInCorso).toBeTruthy();
+    expect(ESITI.operazioneInCorso).not.toBe(ESITI.occupato);
+    expect(new Set(Object.values(ESITI)).size).toBe(Object.values(ESITI).length);
+  });
+});
+
+/* ================================================================== *
+ * L'operazione sopraggiunta durante un'attesa
+ * ================================================================== */
+
+/**
+ * I controlli iniziali non bastano quando in mezzo c'è un'attesa: un dialogo
+ * aperto, una scrittura in volo. Il punto che **applica davvero** la
+ * transizione — compreso lo scarto — rilegge le guardie occupate. Scartare il
+ * lavoro non salvato autorizza a perdere quel lavoro, non a interrompere
+ * l'operazione di un altro editor.
+ */
+describe("la transizione rilegge le operazioni in corso quando sta per applicarsi", () => {
+  /** Come il cambio rubrica dello Studio: sostituisce l'editor intero. */
+  const OPZ = { rispettaOccupazione: true };
+
+  /** Un altro editor, fuori dal fornitore: occupato quando lo dice la prova. */
+  const creaAltro = () => {
+    const stato = { occupato: false };
+    function Altro() {
+      useRegistraGuardia({ sporco: () => false, salva: async () => true, occupato: () => stato.occupato });
+      return null;
+    }
+    return { stato, Altro };
+  };
+
+  function montaConAltro({ guardia, altro }) {
+    const canale = { richiedi: null };
+    function Editore() {
+      useRegistraGuardia(guardia);
+      return null;
+    }
+    function Guscio() {
+      canale.richiedi = useRichiediTransizione();
+      return null;
+    }
+    act(() => {
+      radice.render(
+        <>
+          <altro.Altro />
+          <FornitoreTransizione>
+            <Editore />
+            <Guscio />
+          </FornitoreTransizione>
+        </>,
+      );
+    });
+    return canale;
+  }
+
+  it("«Scarta» con un'operazione sopraggiunta a dialogo aperto: l'azione non parte", async () => {
+    const { guardia } = creaGuardia({ sporco: true });
+    const altro = creaAltro();
+    const canale = montaConAltro({ guardia, altro });
+    const azione = vi.fn();
+    let promessa;
+    act(() => { promessa = canale.richiedi(azione, OPZ); });
+    expect(dialogo()).toBeTruthy();
+
+    altro.stato.occupato = true; // parte mentre si decide
+    await act(async () => { bottone("Scarta modifiche").click(); });
+    const esito = await promessa;
+
+    expect(azione).not.toHaveBeenCalled();
+    expect(esito.esito).toBe(ESITI.operazioneInCorso);
+    expect(dialogo()).toBeNull();
+    // Il lavoro non è stato scartato: la guardia è ancora sporca.
+    expect(guardia.sporco()).toBe(true);
+  });
+
+  it("«Salva e continua» con un'operazione sopraggiunta durante il salvataggio: salva, ma non applica", async () => {
+    const stato = { sporco: true, salvate: 0, via: null };
+    const attesa = new Promise((r) => { stato.via = r; });
+    const guardia = {
+      sporco: () => stato.sporco,
+      salva: async () => {
+        stato.salvate += 1;
+        await attesa;
+        stato.sporco = false;
+        return true;
+      },
+    };
+    const altro = creaAltro();
+    const canale = montaConAltro({ guardia, altro });
+    const azione = vi.fn();
+    let promessa;
+    act(() => { promessa = canale.richiedi(azione, OPZ); });
+    await act(async () => { bottone("Salva e continua").click(); });
+    expect(stato.salvate).toBe(1);
+
+    altro.stato.occupato = true; // sopraggiunge mentre si scrive
+    await act(async () => { stato.via(); });
+    const esito = await promessa;
+
+    expect(azione).not.toHaveBeenCalled();
+    expect(esito.esito).toBe(ESITI.operazioneInCorso);
+    // Il salvataggio richiesto, invece, si è completato.
+    expect(stato.sporco).toBe(false);
+  });
+
+  it("a guardia pulita, un'operazione in corso al momento di applicare ferma l'azione", async () => {
+    const { guardia } = creaGuardia({ sporco: false });
+    const altro = creaAltro();
+    const canale = montaConAltro({ guardia, altro });
+    altro.stato.occupato = true;
+    const azione = vi.fn();
+    let esito;
+    await act(async () => { esito = await canale.richiedi(azione, OPZ); });
+    expect(azione).not.toHaveBeenCalled();
+    expect(esito.esito).toBe(ESITI.operazioneInCorso);
+  });
+
+  it("senza nessun ostacolo «Salva e continua» e «Scarta» funzionano come sempre", async () => {
+    for (const via of ["Salva e continua", "Scarta modifiche"]) {
+      const { guardia, stato } = creaGuardia({ sporco: true });
+      const altro = creaAltro();
+      const canale = montaConAltro({ guardia, altro });
+      const azione = vi.fn();
+      let promessa;
+      act(() => { promessa = canale.richiedi(azione, OPZ); });
+      await act(async () => { bottone(via).click(); });
+      const esito = await promessa;
+      expect(azione, via).toHaveBeenCalledTimes(1);
+      expect(esito.esito, via).toBe(ESITI.fatto);
+      expect(stato.salvate, via).toBe(via === "Salva e continua" ? 1 : 0);
+      act(() => radice.render(null));
+    }
   });
 });

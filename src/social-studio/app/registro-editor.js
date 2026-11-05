@@ -1,4 +1,5 @@
 import EditorEvento from "./EditorEvento";
+import EditorTourStudio from "./EditorTourStudio";
 import { CATEGORIE } from "../design/categorie";
 import { rubricaImplementata } from "../design/registro-template";
 
@@ -30,8 +31,20 @@ import { rubricaImplementata } from "../design/registro-template";
  * sono tutti e due i lati.
  */
 
+/**
+ * Gli editor registrati: **due**, EVENTI e TOUR.
+ *
+ * TOUR non entra con `EditorTour` direttamente ma con `EditorTourStudio`, che è
+ * il cablaggio ordinario: legge i tour del sito, dà la base URL pubblica e usa
+ * l'archivio e le transizioni dello Studio. Registrare `EditorTour` da solo lo
+ * avrebbe montato con un catalogo vuoto.
+ *
+ * Le altre sei rubriche non hanno editor, e `editorPerRubrica` restituisce
+ * `null` per ciascuna: nessun ripiego su EVENTI.
+ */
 const EDITOR = {
   eventi: EditorEvento,
+  tour: EditorTourStudio,
 };
 
 /**

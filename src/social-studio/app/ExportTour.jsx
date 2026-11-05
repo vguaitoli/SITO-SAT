@@ -19,7 +19,7 @@ import {
 } from "./pacchetto-tour";
 
 /**
- * L'esportazione TOUR: ancora diagnostica, già completa.
+ * L'esportazione TOUR: Post, Story e pacchetto ZIP.
  *
  * Coordina componenti che esistono già e non ne duplica nessuno. L'anteprima
  * visibile e le copie fotografate sono **gli stessi** `PostTour` e `StoryTour`,
@@ -275,6 +275,7 @@ export function elementiDelGesto(grafiche, nodi) {
  * @param {object} props.contenuto  la bozza aperta
  * @param {{cover: string|null, story: string|null}} props.sorgenti
  * @param {boolean} [props.disabilitato]  un'altra operazione tiene la bozza
+ * @param {"ordinario"|"diagnostico"} [props.modo]  solo le parole, come in `EditorTour`
  * @param {(occupato: boolean) => void} [props.onOccupato]
  * @param {(cosa: string) => {ok: boolean, messaggio?: string}} [props.primaDiEsportare]
  *   Ostacoli che appartengono alla bozza e non all'export — per esempio una
@@ -292,6 +293,7 @@ export default function ExportTour({
   onOccupato,
   onPacchettoRiuscito,
   primaDiEsportare,
+  modo = "ordinario",
 }) {
   const [ostacolo, setOstacolo] = useState(null);
   const formati = useMemo(() => PACCHETTO_TOUR.map((p) => p.formato), []);
@@ -467,11 +469,13 @@ export default function ExportTour({
     <section className="border border-[var(--border-on-dark)] p-4" data-parte="export-tour">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
         <h4 className="font-button text-[10px] uppercase tracking-[0.22em] text-[var(--accent-soft)]">
-          Esportazione · diagnostica
+          {modo === "diagnostico" ? "Esportazione · diagnostica" : "Esportazione"}
         </h4>
-        <span className="font-button text-[10px] uppercase tracking-[0.2em] text-[var(--accent)]">
-          La rubrica resta pianificata
-        </span>
+        {modo === "diagnostico" && (
+          <span className="font-button text-[10px] uppercase tracking-[0.2em] text-[var(--accent)]">
+            Archivio isolato
+          </span>
+        )}
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
