@@ -3542,8 +3542,8 @@ Ora il trattamento è **cotto nei pixel**, con una sola implementazione
 la fotografia trattata (JPEG q0,95, stesse dimensioni, tetto 25 Mpx) è usata
 da anteprima Story, cattura PNG e compositore video; `Foto` riceve `filtro="none"`.
 Se il trattamento fallisce c'è un errore bloccante (`foto-trattamento`), non un
-PNG diverso in silenzio. **Il Post TOUR e gli EVENTI non cambiano**: il Post
-mantiene la divergenza preesistente (anteprima B, PNG A), da decidere a parte.
+PNG diverso in silenzio. Gli EVENTI non cambiano. Il Post TOUR ha avuto la stessa
+correzione in 6.3R (§21.7).
 
 **Occupato.** L'export video tiene occupato l'editor dal primo istante (prima di
 qualunque attesa) fino alla fine; si libera sempre, dopo successo, errore o
@@ -3649,3 +3649,57 @@ Il vecchio piano di automazione in `docs/ai-workflow/` non viene riattivato.
   la bozza nasce dal testo localizzato.
 - Una guardia di navigazione per «occupato» copre l'app, non la chiusura della
   scheda (`beforeunload` resta legato al solo «sporco»).
+
+### 21.7 Post TOUR: anteprima ed export, una sola decisione (6.3R)
+
+**La divergenza.** Il Post TOUR mostrato nello Studio e il PNG 1080×1350 esportato
+non avevano lo stesso aspetto della fotografia. Riprodotta nel browser, con la
+bozza «Barbagia Trail» e fotografie reali, confrontando il PNG con un modello
+della stessa geometria e dello stesso velo:
+
+| Modello | Scarto medio vs PNG, zone senza testo | Luminanza |
+|---|---|---|
+| senza filtro | 0,3–0,5/255 | uguale (104,9 / 104,6) |
+| con `FOTO.filtro` | 10–12/255, tutto dello stesso segno | PNG più chiaro di circa 10 |
+
+Il PNG coincideva quindi con la fotografia **senza** filtro; l'anteprima, con il
+filtro CSS di `FOTO.filtro`, no. Geometria, ritaglio, velo, testi, gerarchia e
+posizioni **coincidevano già**: la differenza era una sola, e nasceva dalla
+**cattura**, non dal rendering. html2canvas 1.4.1 non legge `filter` (stessa
+causa della Story, §21.5), e l'anteprima, che è il browser, sì.
+
+**L'autorità visiva.** Il contratto non nomina un «look del Post» a parte, ma
+identifica la configurazione canonica: `PostTour` dichiara
+`filtro={FOTO.filtro}` e `FOTO.velo.medio`; `FOTO.filtro` è il token del
+trattamento del design system STA («scuro, cinematografico, leggermente
+desaturato»), che realizza l'indicazione di progetto «fotografia dark,
+cinematografica, leggermente desaturata» (§16.5, sistema del sito e token). Il
+PNG senza filtro non era mai stato dichiarato da nessuno: era l'effetto di un
+limite dello strumento di cattura. La correzione quindi **non sceglie un
+aspetto**: fa rispettare all'export la configurazione che il template dichiara e
+che l'anteprima già mostrava. Non nasce da un'analogia con l'approvazione del
+look B della Story, che vale per la Story; non introduce colori, trattamenti o
+composizioni nuovi (stesso token, stessa formula). Se l'aspetto senza filtro
+fosse quello voluto, si torna indietro cambiando in un solo punto
+(`useSfondoTrattato`) e il test «Post e Story condividono la stessa
+decisione».
+
+**La correzione.** Il trattamento è stato estratto da `StoryTour` in
+`template/rubriche/tour/sfondo-trattato.js` (`useSfondoTrattato`) ed è usato da
+`PostTour` e `StoryTour`: fotografia trattata ai pixel (stessa implementazione
+della Story, stessa cache), `Foto` con `filtro="none"`, misura in sospeso durante
+il trattamento, errore bloccante `foto-trattamento` se fallisce. L'unica
+differenza è il testo dell'errore, che per il Post non cita il video. La copy
+della Story è invariata. Perimetro: `PostTour`, `StoryTour` (solo estrazione),
+modulo condiviso e test; EVENTI, Story video, ZIP e motore di export non
+cambiano.
+
+**Fatti misurati dopo la correzione** (browser incorporato, Chromium 152):
+
+- PNG del Post vs modello con `FOTO.filtro`, nelle zone senza testo: 0,7–1,1/255
+  (rumore JPEG del trattamento), contro 10–12/255 prima.
+- Ritaglio modificato (zoom 1,6 e fotografia riflessa) e fotografia diversa:
+  stesso scarto di 0,7–1,1/255 dal modello con filtro, e geometria identica a
+  quella dell'anteprima.
+- Story PNG e video MP4 **byte-identici** a quelli di prima (MD5 uguali); lo ZIP
+  contiene ancora solo due PNG, con il Post corretto.

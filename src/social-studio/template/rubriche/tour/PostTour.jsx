@@ -4,6 +4,7 @@ import Foto from "../../Foto";
 import { FOTO } from "../../../design/tokens";
 import { CATEGORIA, GEOMETRIA, datiVisibili, fotoDelPost } from "../../../design/tour";
 import { AmbitoProblemi } from "../../primitivi";
+import { ERRORE_TRATTAMENTO_POST, useSfondoTrattato } from "./sfondo-trattato";
 import { ClaimTour, CtaTour, DatiTour, IntestazioneTour, KickerTour, MarchioTour, TitoloTour } from "./parti";
 
 /**
@@ -12,6 +13,11 @@ import { ClaimTour, CtaTour, DatiTour, IntestazioneTour, KickerTour, MarchioTour
  * Fotografia a tutta tela, velo dal basso, testo a bandiera sinistra ancorato
  * in fondo: è la composizione di «Scegli la tua avventura», riproporzionata
  * sulla tela reale. Niente arriva da EVENTI.
+ *
+ * La fotografia arriva trattata da `useSfondoTrattato`, lo stesso modulo della
+ * Story: il look di `FOTO.filtro` sta nei pixel, e anteprima e PNG disegnano la
+ * stessa immagine. Prima l'anteprima applicava il filtro CSS e il PNG no
+ * (html2canvas non legge `filter`).
  *
  * Intestazione e marchio sono **locali**: il telaio comune li mette fuori
  * dall'area di sicurezza, e per TOUR devono starci dentro. Si spengono con
@@ -25,6 +31,7 @@ import { ClaimTour, CtaTour, DatiTour, IntestazioneTour, KickerTour, MarchioTour
  */
 export default function PostTour({ contenuto, sorgenteCover, riferimento }) {
   const foto = fotoDelPost({ media: contenuto?.media, sorgenteCover });
+  const sfondo = useSfondoTrattato(foto.sorgente, ERRORE_TRATTAMENTO_POST);
   const dati = datiVisibili(contenuto?.fattuali, "post");
   const titolo = contenuto?.editoriale?.titoloBreve || contenuto?.fattuali?.nome || "";
 
@@ -37,10 +44,10 @@ export default function PostTour({ contenuto, sorgenteCover, riferimento }) {
       conLogo={false}
       sfondo={
         <Foto
-          sorgente={foto.sorgente}
+          sorgente={sfondo.sorgente}
           ritaglio={foto.ritaglio}
           velo={FOTO.velo.medio}
-          filtro={FOTO.filtro}
+          filtro={sfondo.filtro}
           etichettaVuoto="Fotografia del tour"
           /*
            * Geometria esplicita: html2canvas non legge `object-fit` e nel solo
