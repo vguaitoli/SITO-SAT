@@ -1,3 +1,5 @@
+import { impostaMotoreTrattamento } from "../template/trattamento-foto-canvas";
+
 /**
  * L'ambiente grafico che jsdom non ha, in un posto solo.
  *
@@ -111,6 +113,19 @@ export function accendiAmbienteGrafico() {
     disconnect() {}
   };
 
+  /*
+   * Il trattamento fotografico lavora su un canvas, che jsdom non ha. Si
+   * installa un motore che restituisce la sorgente com'è: abbastanza per far
+   * girare il renderer. Il calcolo vero dei pixel è provato su `design/` e nel
+   * browser, non qui.
+   */
+  impostaMotoreTrattamento(async (sorgente) => ({
+    url: sorgente,
+    larghezza: 0,
+    altezza: 0,
+    rilascia() {},
+  }));
+
   return pilotaImmagini();
 }
 
@@ -121,5 +136,6 @@ export function spegniAmbienteGrafico() {
   globalThis.ResizeObserver = OsservatoreOriginale;
   if (FontOriginali) Object.defineProperty(document, "fonts", FontOriginali);
   else delete document.fonts;
+  impostaMotoreTrattamento(null);
   attivo = false;
 }

@@ -1,9 +1,15 @@
-import React from "react";
+import React, { useEffect } from "react";
 import Telaio from "../../Telaio";
 import Foto from "../../Foto";
 import { FOTO } from "../../../design/tokens";
 import { CATEGORIA, GEOMETRIA, datiVisibili, fotoDellaStory } from "../../../design/tour";
-import { AmbitoProblemi } from "../../primitivi";
+import { useFotoTrattata } from "../../trattamento-foto-canvas";
+import {
+  AmbitoProblemi,
+  useChiaveProblema,
+  useSegnalaMisura,
+  useSegnalazione,
+} from "../../primitivi";
 import {
   ClaimTour,
   CtaTour,
@@ -29,6 +35,22 @@ import {
  * su una tela 9:16. Resta un fatto, non un problema del registro: il pre-flight
  * TOUR ne farà un avviso quando esisterà.
  *
+ * ## Il look della fotografia si applica **ai pixel**, una volta
+ *
+ * La Story non usa più il filtro CSS di `FOTO.filtro`. L'anteprima lo
+ * applicava il browser e il PNG no — html2canvas non legge `filter` — e il video
+ * avrebbe dovuto scegliere. Adesso la fotografia arriva trattata
+ * (`trattamento-foto-canvas`, formula in `design/trattamento-foto`) e viene
+ * disegnata **senza** filtro: anteprima, PNG e fotogramma del video mostrano gli
+ * stessi pixel, e nessuno può trattarla due volte. Il Post e EVENTI restano
+ * quelli di prima.
+ *
+ * Mentre il trattamento è in corso si disegna la sorgente originale con il
+ * filtro CSS — l'anteprima non lampeggia — e si dichiara una **misura in
+ * sospeso**: nessun PNG parte finché la fotografia trattata non è quella
+ * disegnata. Se il trattamento fallisce resta un **errore**, perché il PNG e il
+ * video uscirebbero senza il look che l'anteprima mostra.
+ *
  * @param {object} props
  * @param {object} props.contenuto  la bozza TOUR convalidata
  * @param {string} [props.sorgenteStory]  URL già risolto dello slot Story
@@ -37,6 +59,28 @@ import {
  */
 export default function StoryTour({ contenuto, sorgenteStory, sorgenteCover, riferimento }) {
   const foto = fotoDellaStory({ media: contenuto?.media, sorgenteStory, sorgenteCover });
+  const trattata = useFotoTrattata(foto.sorgente);
+  const segnalaMisura = useSegnalaMisura();
+  const chiaveTrattamento = useChiaveProblema("foto-trattamento");
+
+  useEffect(() => {
+    if (trattata.stato !== "in-corso") return undefined;
+    segnalaMisura(chiaveTrattamento, true);
+    return () => segnalaMisura(chiaveTrattamento, false);
+  }, [trattata.stato, segnalaMisura, chiaveTrattamento]);
+
+  useSegnalazione(
+    "foto-trattamento",
+    trattata.stato === "fallita"
+      ? {
+          livello: "errore",
+          messaggio:
+            "Fotografia: il trattamento del look non è riuscito, quindi il PNG e il video non avrebbero l'aspetto dell'anteprima. Ricarica la fotografia o prova con un altro file.",
+        }
+      : null,
+  );
+
+  const pronta = trattata.stato === "pronta";
   const dati = datiVisibili(contenuto?.fattuali, "story");
   const titolo = contenuto?.editoriale?.titoloBreve || contenuto?.fattuali?.nome || "";
 
@@ -49,10 +93,11 @@ export default function StoryTour({ contenuto, sorgenteStory, sorgenteCover, rif
       conLogo={false}
       sfondo={
         <Foto
-          sorgente={foto.sorgente}
+          sorgente={pronta ? trattata.url : foto.sorgente}
           ritaglio={foto.ritaglio}
           velo={FOTO.velo.medio}
-          filtro={FOTO.filtro}
+          // Trattata: il look è già nei pixel, e un secondo filtro lo raddoppierebbe.
+          filtro={pronta ? "none" : FOTO.filtro}
           etichettaVuoto="Fotografia del tour"
           /*
            * Geometria esplicita: html2canvas non legge `object-fit` e nel solo

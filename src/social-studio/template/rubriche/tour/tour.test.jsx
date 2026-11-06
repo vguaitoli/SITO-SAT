@@ -7,6 +7,7 @@ import StoryTour from "./StoryTour";
 import { FornitoreProblemi } from "../../primitivi";
 import { GEOMETRIA, ZONE_INSTAGRAM } from "../../../design/tour";
 import { geometriaCover } from "../../geometria-foto";
+import { impostaMotoreTrattamento } from "../../trattamento-foto-canvas";
 
 /**
  * Il prototipo visivo TOUR, guardato nel DOM.
@@ -58,6 +59,8 @@ function pilotaImmagini(larghezza = 1800, altezza = 832) {
 beforeEach(() => {
   ImmagineOriginale = globalThis.Image;
   pilotaImmagini();
+  // Il trattamento fotografico lavora su un canvas che jsdom non ha: motore che restituisce la sorgente.
+  impostaMotoreTrattamento(async (sorgente) => ({ url: sorgente, larghezza: 0, altezza: 0, rilascia() {} }));
   contenitore = document.createElement("div");
   document.body.appendChild(contenitore);
   radice = createRoot(contenitore);
@@ -68,6 +71,7 @@ afterEach(() => {
   act(() => radice.unmount());
   contenitore.remove();
   globalThis.Image = ImmagineOriginale;
+  impostaMotoreTrattamento(null);
 });
 
 /** L'attesa copre il raggruppamento da 80 ms di `FornitoreProblemi`. */

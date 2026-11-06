@@ -3433,7 +3433,8 @@ stato toccato; il design approvato è invariato.
 - TOUR è disponibile per i formati **effettivamente implementati**: Post
   1080×1350 e Story 1080×1920, variante `standard`, più il pacchetto ZIP
   (`post`, `story`, `caption.txt` solo se contiene testo, mai GPX).
-- **Non esistono** il carosello TOUR né la Story video (§21.5).
+- Da 6.3Q esiste la **Story video** TOUR (anteprima animata + MP4, §21.5). Il
+  carosello TOUR **non esiste**.
 
 ### 21.2 Il collegamento
 
@@ -3494,27 +3495,148 @@ Una bozza appena salvata è pulita e può essere ancora occupata.
   convivono per progetto con le sue operazioni: un veto generale le romperebbe.
   Esito: `ESITI.operazioneInCorso`, con avviso nel guscio.
 
-### 21.5 Requisito registrato: Story video premium (capitolo successivo)
+### 21.5 Story video TOUR (6.3Q)
 
-**Non implementato in 6.3O**, nessuna dipendenza aggiunta, nessun export video
-disponibile. Va realizzato come capitolo dedicato, a partire da TOUR. Testo del
-requisito:
+**Implementata** nello Studio ordinario, rubrica TOUR, in una sezione propria
+«Story video» dell'editor: anteprima animata ed export MP4. La Story PNG resta
+un export separato e il video **non** entra nel pacchetto ZIP, che conserva il
+suo contratto (Post PNG + Story PNG + caption). Nessuna dipendenza aggiunta:
+`package.json` e lockfile non sono toccati da questo capitolo.
 
-> Oltre alla Story statica 1080×1920, deve essere disponibile una versione video
-> verticale MP4 di massimo 15 secondi, da pubblicare come Story e utilizzabile
-> anche come Reel. I testi devono entrare e succedersi con animazioni vere: un'immagine
-> ferma dentro un MP4 non soddisfa il requisito.
-> Lo stile deve comunicare il carattere premium di Sardegna Trail Avventura e dei
-> tour: movimento sobrio, fluido e preciso, dissolvenze e piccoli spostamenti
-> controllati, ritmo leggibile e tempi sufficienti per leggere. Evitare rimbalzi,
-> effetti vistosi, transizioni frenetiche e decorazioni che competono con
-> fotografia e messaggio.
-> La composizione deve rispettare il design approvato della rubrica, i testi della
-> stessa bozza e la distinzione fra fatti ed editoriale. La Story statica resta un
-> export separato.
-> Il capitolo video inizierà con una sequenza temporale e un provino animato da
-> approvare visivamente; seguiranno integrazione, preview animata ed export basati
-> sulla stessa composizione e temporizzazione.
+**Che cos'è.** MP4 verticale 1080×1920, 30 fps, senza audio, durata ≤ 15 s
+(13,2 s con la composizione completa: 396 fotogrammi, tenuta finale 3,5 s).
+Testi che entrano uno dopo l'altro con la curva «Reveal» del sito, spostamenti
+brevi, nessun rimbalzo. Intestazione, kicker e titolo sono presenti dal primo
+fotogramma: l'apertura non è mai vuota. Un gruppo assente (claim, dati, CTA)
+non lascia pausa.
+
+**Una sola composizione.** `design/tour-video.js` costruisce la timeline in modo
+dichiarativo a partire dal contenuto (`gruppiDaContenuto` → `costruisciTimeline`)
+e `statoAlTempo(timeline, t)` è funzione pura. Anteprima ed export leggono la
+stessa timeline e disegnano con la stessa `componiFotogramma`
+(`motori/video/composizione.js`). L'export non legge `requestAnimationFrame` né
+orologi: il fotogramma `i` si disegna all'istante `i/30`, il timestamp è
+`round(i·1e6/30)`, e la cessione del controllo avviene con `MessageChannel`.
+Solo il lettore dell'anteprima usa un orologio di parete.
+
+**Adattamenti solo-video** (la Story PNG non li ha): kicker a 28 px, claim su
+una riga sola (corpo scelto fra 34/30/26 px; se non entra a 26 px il claim viene
+omesso con un avviso, mai due righe o troncature). Etichette DURATA/LIVELLO,
+`01 / TOUR`, CTA e marchio restano alle dimensioni della Story.
+
+**Codifica.** WebCodecs `VideoEncoder`, H.264 High@4.0 (`avc1.640028`),
+6,5 Mbit/s, `latencyMode: "quality"` (nessun B-frame), keyframe ogni 60
+fotogrammi. Il contenitore è scritto da un **muxer MP4 proprio**
+(`motori/video/mp4.js`, ~200 righe): `ftyp` isom/avc1/mp41, `moov` prima di
+`mdat` (avvio rapido), `avcC`, `colr` BT.709, tabelle `stts/stss/stsc/stsz/stco`,
+date a zero, rifiuto di timestamp non crescenti. Scelta motivata: nessuna
+libreria nuova da mantenere e un formato ristretto che un test indipendente
+(parser di box separato) verifica per intero. Il file nasce interamente in
+memoria e si scarica solo a codifica e muxing riusciti.
+
+**Divergenza anteprima/PNG, risolta per la Story TOUR.** L'anteprima applicava
+`FOTO.filtro` come filtro CSS (look B); html2canvas 1.4.1 lo ignora (verificato
+nel suo sorgente), quindi la Story PNG usciva con la foto grezza (look A).
+Ora il trattamento è **cotto nei pixel**, con una sola implementazione
+(`design/trattamento-foto.js`, parametri letti dai token `FOTO.filtro`):
+la fotografia trattata (JPEG q0,95, stesse dimensioni, tetto 25 Mpx) è usata
+da anteprima Story, cattura PNG e compositore video; `Foto` riceve `filtro="none"`.
+Se il trattamento fallisce c'è un errore bloccante (`foto-trattamento`), non un
+PNG diverso in silenzio. **Il Post TOUR e gli EVENTI non cambiano**: il Post
+mantiene la divergenza preesistente (anteprima B, PNG A), da decidere a parte.
+
+**Occupato.** L'export video tiene occupato l'editor dal primo istante (prima di
+qualunque attesa) fino alla fine; si libera sempre, dopo successo, errore o
+annullamento. Export PNG e video si escludono a vicenda. La guardia di 6.3O
+trattiene cambio di rubrica e navigazione finché il video è in corso.
+**Annullare** non produce download né file parziali; encoder, fotogrammi, canvas
+e URL si rilasciano in ogni uscita.
+
+**Browser senza WebCodecs.** Stato esplicito nella sezione («questo browser non
+ha WebCodecs…»), pulsante MP4 disabilitato, anteprima e PNG disponibili.
+
+**Contratto editoriale ereditato.** Il pre-flight del video riusa quello della
+Story: CTA obbligatoria e almeno un dato. La timeline saprebbe renderizzare
+anche senza, ma ammetterlo è una decisione editoriale non presa qui.
+
+#### Correzione 6.3Q.1: prontezza del renderer e identità della richiesta
+
+**Prontezza, fail-closed.** `analizzaVideo` aspetta che il registro del renderer
+si assesti: **due letture consecutive pronte**, cioè valide, a zero misure in
+sospeso e con le stesse segnalazioni. Il precedente utile è l'ultima lettura
+*pronta*: una lettura assente, malformata, che lancia o con misure pendenti
+spezza la sequenza e non conta come termine di confronto (un confronto sui soli
+problemi avrebbe dato il via libera alla *prima* lettura pronta). In
+origine, esaurite le attese, il risultato passava comunque: `problemi: null`
+diventava `[]` e `misure: null` diventava `0`, e il pre-flight vedeva una grafica
+«pronta» di cui il renderer non aveva dato nessuna evidenza. Ora le attese
+esaurite sono un **rifiuto con motivo** (`renderer: { pronto: false, codice,
+motivo }`, con codici `assente`, `errore`, `malformato`, `misure`, `non-confermato` — una sola
+lettura pronta entro il limite —, `instabile`);
+`problemi` e `misureInSospeso` passano **come osservati** (`null`, `undefined`,
+testo, NaN…), senza ricostruirli. `preflightVideoTour` autorizza solo con
+`renderer.pronto === true` (errore `video-renderer`): silenzio, `null`, oggetto
+senza campo o valore malformato non sono «pronto». `catturaLivelli` rifiuta a sua
+volta un renderer non pronto (difesa in profondità). L'annullamento durante
+l'attesa smonta il montaggio e non produce verdetto.
+
+**Identità della richiesta: una fotografia al clic.** Politica scelta,
+dichiarata in `useExportVideo`: la richiesta è la **copia** dell'intera bozza
+(contenuto + sorgenti) presa al clic, per export e per anteprima. Livelli,
+pre-flight, conferma degli avvisi e nome del file nascono solo da quella copia,
+mai dalla bozza viva. Se la bozza cambia durante preparazione o codifica il file
+resta quello della bozza al clic, e l'esito lo dice («la bozza è cambiata dopo il
+clic…», confronto fra la chiave della richiesta e quella attuale); l'anteprima
+resta segnata come superata. Una conferma è l'impronta del pre-flight di una
+specifica richiesta: non autorizza un'altra bozza. Nessun download misto.
+L'alternativa (invalidare la richiesta superata) è stata scartata: butterebbe via
+secondi di lavoro per una modifica che chi ha cliccato non ha chiesto di includere.
+
+#### Fatti misurati (6.3Q)
+
+Misurati nel browser incorporato dell'app desktop (Chromium 152, macOS, 11 core),
+con la bozza «Barbagia Trail» e fotografie reali, IndexedDB reale:
+
+- MP4: 9 432 642 byte (≈ 9,0 MB), 13,2 s, 396 campioni, 1080×1920, avc1 High
+  livello 4.0, `colr` BT.709, `ftyp` isom/avc1/mp41, `moov` prima di `mdat`,
+  7 keyframe, nessuna traccia audio, nessun riordino B. Il file contiene nessun
+  dato GPX (ricerca binaria di `trkpt`, `<gpx`, nome file, `lat=`: zero).
+- Tempi: preparazione e cattura livelli ≈ 3,4 s, codifica ≈ 2,1–2,2 s,
+  totale ≈ 5,4–5,9 s dal clic al file.
+- Riletto da `avconvert` (macOS, preset 1280×720): completato senza errori;
+  decodificato dall'elemento `<video>` del browser, con fotogrammi a 0, 0,5,
+  1,5, 3, 5, 8 e 13,1 s.
+- Equivalenza dei pixel: fra Story PNG dello Studio e fotogramma 0 del video,
+  nella zona di cielo senza testo, luminanza media identica (84,2 / 84,2),
+  scarto medio assoluto 2,2/255, bias −0,03 (rumore H.264). Fra anteprima in
+  pausa e video a 5 s: 83,7 / 83,9, scarto medio 1,8/255.
+- Export ripetuto nella stessa sessione: file byte-identico. Dopo il ricarico
+  della pagina il file differisce di 2 765 byte (9 435 407): il contenitore è
+  deterministico, l'encoder del browser no, oltre la sessione.
+- Annullamento in codifica: nessun download, stato di nuovo utilizzabile.
+  Errore iniettato al fotogramma 60: messaggio chiaro, nessun download, export
+  successivo riuscito. Cambio di rubrica durante la codifica: trattenuto con
+  messaggio, l'export è terminato. Ricarico e riapertura della bozza: export ok.
+  GPX collegato: riferimento e geometria invariati, assente da video e ZIP.
+- 6.3Q.1, stesso browser: export dopo la correzione byte-identico al precedente
+  (MD5 uguale); con il titolo cambiato in bozza durante la cattura, il file
+  scaricato è identico e si chiama come la bozza al clic, con la nota di versione
+  precedente; Story PNG identica a quella dell'export precedente. Il caso
+  «renderer che non diventa pronto» non è riproducibile nel browser reale (il
+  renderer vero si assesta): è provato nei test deterministici.
+
+#### Ipotizzato, non verificato
+
+- Browser diversi da quello incorporato (Chrome desktop, Edge, Safari 17+,
+  Firefox): WebCodecs H.264 è atteso dove `isConfigSupported` lo conferma, ma
+  **non è stato provato**; il codice rileva la capacità, non il browser.
+- Riproduzione del file su Instagram/Reel, su iOS e su lettori terzi: il profilo
+  (High@4.0, yuv420, BT.709, `moov` in testa) è quello comune, ma non c'è stata
+  nessuna pubblicazione di prova.
+- Tab in background: la preparazione (decodifica immagini, html2canvas) si
+  ferma con la scheda nascosta, il ciclo di codifica non dipende da
+  `requestAnimationFrame` ma non è stato misurato a scheda nascosta.
+- Tempi di codifica su macchine meno potenti e foto molto grandi.
 
 Il vecchio piano di automazione in `docs/ai-workflow/` non viene riattivato.
 

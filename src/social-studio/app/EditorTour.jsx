@@ -7,6 +7,7 @@ import GpxTour from "./GpxTour";
 import FonteTour from "./FonteTour";
 import CronologiaTour from "./CronologiaTour";
 import ExportTour from "./ExportTour";
+import StoryVideoTour from "./StoryVideoTour";
 import ConfermaDueTempi from "./ConfermaDueTempi";
 
 /**
@@ -370,6 +371,9 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi, modo = 
    * qualcuno abbia visto.
    */
   const [inExport, setInExport] = useState(false);
+  /** Quale delle due esportazioni è viva: serve a spegnere l'altra. */
+  const [exportVideoVivo, setExportVideoVivo] = useState(false);
+  const [exportPngVivo, setExportPngVivo] = useState(false);
   /*
    * `exportVivoRif` — lo stesso fatto in forma **sincrona** — è dichiarato in
    * cima, prima dell'hook, perché la guardia lo legge. `inExport` è stato, e lo
@@ -380,10 +384,35 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi, modo = 
    */
   /** Le operazioni sulla bozza, leggibili senza aspettare il render. */
   const operazioneSullaBozzaRif = useRef(false);
-  const segnaExport = useCallback((valore) => {
-    exportVivoRif.current = valore;
-    setInExport(valore);
+  /*
+   * Due esportazioni possono tenere la bozza — i PNG e il video — e mai
+   * insieme: ognuna dichiara il proprio stato, e l'occupazione dell'editor è la
+   * loro **somma**. Un solo booleano condiviso era il difetto in agguato: la
+   * fine dell'una l'avrebbe spento mentre l'altra era ancora in corso.
+   */
+  const exportPngRif = useRef(false);
+  const exportVideoRif = useRef(false);
+  const ricalcolaExport = useCallback(() => {
+    const vivo = exportPngRif.current || exportVideoRif.current;
+    exportVivoRif.current = vivo;
+    setInExport(vivo);
   }, []);
+  const segnaExport = useCallback(
+    (valore) => {
+      exportPngRif.current = valore;
+      setExportPngVivo(valore);
+      ricalcolaExport();
+    },
+    [ricalcolaExport],
+  );
+  const segnaVideo = useCallback(
+    (valore) => {
+      exportVideoRif.current = valore;
+      setExportVideoVivo(valore);
+      ricalcolaExport();
+    },
+    [ricalcolaExport],
+  );
   /*
    * L'occupazione che l'hook non vede è la sola esportazione, ed è **questa**
    * che l'editor annuncia: quando comincia e quando finisce, chi ascolta — la
@@ -927,11 +956,24 @@ export default function EditorTour({ tours = [], urlBase = "", onChiudi, modo = 
           <ExportTour
             contenuto={contenuto}
             sorgenti={sorgenti}
-            disabilitato={operazioneSullaBozza}
+            disabilitato={operazioneSullaBozza || exportVideoVivo}
             modo={modo}
             onOccupato={segnaExport}
             primaDiEsportare={ostacoloAllExport}
             onPacchettoRiuscito={dopoIlPacchetto}
+          />
+          {/*
+            La Story in movimento: un export **separato** dalla Story PNG e dal
+            pacchetto. Stesso ostacolo di partenza dei gesti PNG
+            (`ostacoloAllExport`), stessa occupazione dell'editor — la guardia
+            di 6.3O trattiene cambio di rubrica e navigazione finché dura.
+          */}
+          <StoryVideoTour
+            contenuto={contenuto}
+            sorgenti={sorgenti}
+            disabilitato={operazioneSullaBozza || exportPngVivo}
+            onOccupato={segnaVideo}
+            primaDiEsportare={ostacoloAllExport}
           />
           {esitoPulizia && (
             <div className="space-y-2">

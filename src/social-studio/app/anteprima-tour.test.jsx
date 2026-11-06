@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AnteprimaTour from "./AnteprimaTour";
 import { templateDisponibile } from "../design/registro-template";
 import { statoRubrica } from "./registro-editor";
+import { impostaMotoreTrattamento } from "../template/trattamento-foto-canvas";
 
 /**
  * Il cancello di prontezza del banco visivo.
@@ -128,6 +129,8 @@ beforeEach(() => {
   spie.render = 0;
   ImmagineOriginale = globalThis.Image;
   OsservatoreOriginale = globalThis.ResizeObserver;
+  // Il trattamento fotografico lavora su un canvas che jsdom non ha: motore finto.
+  impostaMotoreTrattamento(async (sorgente) => ({ url: sorgente, larghezza: 0, altezza: 0, rilascia() {} }));
   /*
    * jsdom non implementa `document.fonts`, e il controllo comune dei font
    * restituirebbe un avviso in ogni prova — coprendo con un dettaglio
@@ -155,6 +158,7 @@ afterEach(() => {
   contenitore.remove();
   globalThis.Image = ImmagineOriginale;
   globalThis.ResizeObserver = OsservatoreOriginale;
+  impostaMotoreTrattamento(null);
   if (FontOriginali) Object.defineProperty(document, "fonts", FontOriginali);
   else delete document.fonts;
 });
