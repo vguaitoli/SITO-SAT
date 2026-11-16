@@ -9,6 +9,7 @@ import WelcomeExperience from './WelcomeExperience.jsx';
 import { tourStays } from './tour-stays.js';
 import { clearAccountMedia } from './local-media.js';
 import PrivacyNotice, { PRIVACY_VERSION } from './PrivacyNotice.jsx';
+import PassengerNotice from './PassengerNotice.jsx';
 import VehicleIcon, { VehicleIconProposal } from './VehicleIcon.jsx';
 import staLogo from '../public/media/logo-sardegna-trail-avventura.png';
 import { CustomerPanel } from './AccountAccess.jsx';
@@ -581,7 +582,7 @@ function App() {
 
   return <div className="workspace" data-theme={previewTheme} data-appearance={appearance} data-tutorial-target={tutorialTarget}>
 
-    {approvalTour && <BookingApproval tour={approvalTour} live={!!supabase} onClose={() => { rememberConfirmation(authUser?.id, approvalRequestId); setApprovalRequestId(''); }} onPrepare={() => { rememberConfirmation(authUser?.id, approvalRequestId); setApprovalRequestId(''); openJourney(approvalTour.slug, 'Preparazione'); }} onExplore={() => { rememberConfirmation(authUser?.id, approvalRequestId); setApprovalRequestId(''); openJourney(approvalTour.slug); }} />}
+    {approvalTour && <BookingApproval tour={approvalTour} live={!!supabase} hasPassengers={(bookingRequests.find(request => request.id === approvalRequestId)?.passengers?.length || 0) > 0} onClose={() => { rememberConfirmation(authUser?.id, approvalRequestId); setApprovalRequestId(''); }} onPrepare={() => { rememberConfirmation(authUser?.id, approvalRequestId); setApprovalRequestId(''); openJourney(approvalTour.slug, 'Preparazione'); }} onExplore={() => { rememberConfirmation(authUser?.id, approvalRequestId); setApprovalRequestId(''); openJourney(approvalTour.slug); }} />}
     <WelcomeExperience logo={staLogo} replay={tutorialReplay} onTarget={setTutorialTarget} onBusy={setWelcomeBusy} skipIntro={tab === 'privacy' || new URLSearchParams(location.search).get('anteprima') === 'account-creato'} />
     <div className="phone">
       <div className="demo-strip">AREA PERSONALE · account, garage, richieste, checklist, album e chat sono attivi</div>
@@ -679,7 +680,7 @@ function App() {
           {tab === 'checklists' && <ChecklistLibrary lists={personalChecklists} onSaveList={list => setPersonalChecklists(personalChecklists.some(item => item.id === list.id) ? personalChecklists.map(item => item.id === list.id ? list : item) : [...personalChecklists, list])} onRemoveList={id => setPersonalChecklists(personalChecklists.filter(item => item.id !== id))} events={allTours.filter(event => joinedTours.includes(event.slug) || Object.hasOwn(tripChecklists, event.slug))} saved={tripChecklists} onChange={(slug, items) => setTripChecklists({ ...tripChecklists, [slug]: items })} onBack={() => go('profile')} />}
           {tab === 'vehicle-icons' && <VehicleIconProposal />}
           {tab === 'access' && <AuthAccess onBack={() => { if (!returnFromAccess()) go('home'); }} googleError={googleError} preview={new URLSearchParams(location.search).get('anteprima') === 'account-creato'} />}
-          {tab === 'privacy' && <PrivacyNotice standalone />}
+          {tab === 'privacy' && (new URLSearchParams(location.search).get('privacy') === 'passeggeri' ? <PassengerNotice /> : <PrivacyNotice standalone />)}
           {tab === 'reset-password' && <ResetPassword onComplete={() => go('profile', true)} onCancel={() => go('access', true)} />}
           {tab === 'edit-profile' && <AccountEditor account={account} garage={ownedVehicles} onPersist={saveAccount} onCancel={() => go('profile-settings')} onSave={async (next, garage) => { if (await saveAccount(next, garage)) { go('profile-settings'); setNotice('Profilo e garage salvati nel tuo account.'); } }} />}
           {tab === 'customers' && isGuide && <CustomerPanel assignments={guideAssignments} guides={guideRoster} account={account} marketing={marketing} garage={ownedVehicles} tours={allTours} joined={joinedTours} favorites={favorites} requests={bookingRequests} onBack={() => go('guide')} />}

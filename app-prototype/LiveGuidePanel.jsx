@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { assignTourGuide, loadGuideAssignments, loadGuideCustomers } from './supabase.js';
 import { bookingStatuses } from './booking-lifecycle.js';
 import { GuideFeedback } from './AppFeedback.jsx';
+import { PASSENGER_NOTICE_PATH } from './PassengerNotice.jsx';
 
 export default function LiveGuidePanel({ tours, requests, onChangeStatus, onBack, children }) {
   const [customers, setCustomers] = useState([]);
@@ -23,6 +24,20 @@ export default function LiveGuidePanel({ tours, requests, onChangeStatus, onBack
       setError('');
     } catch (cause) { setError(cause.message); }
   }
+  const [shareMessage, setShareMessage] = useState('');
+  // I passeggeri non leggono l'informativa dell'app: la guida la manda al gruppo
+  // o la mostra al ritrovo, aperta dal telefono o stampata.
+  async function sharePassengerNotice() {
+    const url = new URL(PASSENGER_NOTICE_PATH, location.origin).href;
+    setShareMessage('');
+    try {
+      if (navigator.share) { await navigator.share({ title: 'Informativa per i passeggeri · Sardegna Trail Avventura', url }); return; }
+      await navigator.clipboard.writeText(url);
+      setShareMessage('Link copiato: incollalo nel gruppo del tour o aprilo per stamparlo.');
+    } catch (error) {
+      if (error?.name !== 'AbortError') setShareMessage(`Copia questo link: ${url}`);
+    }
+  }
   const filtered = customers.filter(item => `${item.full_name} ${item.email}`.toLowerCase().includes(query.toLowerCase()));
   // Le prenotazioni di account eliminati non hanno più userId: non sono iscritti attuali.
   const participants = new Set(requests.filter(item => item.status === 'completed' && item.userId).map(item => item.userId));
@@ -31,6 +46,8 @@ export default function LiveGuidePanel({ tours, requests, onChangeStatus, onBack
     <div className="page-heading"><h1>Pannello guida</h1><p>Richieste e iscritti dell’area personale.</p></div>
     <div className="layout-picker"><button aria-pressed={section === 'bookings'} className={section === 'bookings' ? 'active' : ''} onClick={() => setSection('bookings')}>Prenotazioni</button><button aria-pressed={section === 'customers'} className={section === 'customers' ? 'active' : ''} onClick={() => setSection('customers')}>Clienti · {customers.length}</button></div>
     {children}
+    <button className="garage-summary" type="button" onClick={sharePassengerNotice}>Condividi l’informativa per i passeggeri</button>
+    {shareMessage && <p className="micro" role="status">{shareMessage}</p>}
     <button className="garage-summary" aria-expanded={section === 'feedback'} onClick={() => setSection(section === 'feedback' ? 'bookings' : 'feedback')}>Feedback ricevuti</button>
     {section === 'feedback' && <GuideFeedback />}
     {error && <p role="alert">Dati non disponibili: {error}</p>}

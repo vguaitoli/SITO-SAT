@@ -1,7 +1,8 @@
+import { PASSENGER_NOTICE_PATH } from './PassengerNotice.jsx';
 import { useEffect, useRef } from 'react';
 import { Check, List, X } from 'lucide-react';
 
-export default function BookingApproval({ tour, onPrepare, onExplore, onClose, live = false }) {
+export default function BookingApproval({ tour, onPrepare, onExplore, onClose, live = false, hasPassengers = false }) {
   const dialog = useRef(null);
   useEffect(() => {
     const previous = document.activeElement;
@@ -23,6 +24,7 @@ export default function BookingApproval({ tour, onPrepare, onExplore, onClose, l
       <p id="approval-description">Inizia dalla checklist: controlla la dotazione richiesta, aggiungi ciò che serve a te e spunta gli oggetti pronti.</p>
       <button className="primary wide" onClick={onPrepare}><List size={18} />Prepara la checklist</button>
       <button className="secondary wide" onClick={onExplore}>Esplora il tour prenotato</button>
+      {hasPassengers && <p className="micro">Hai indicato dei passeggeri: giragli l’<a href={PASSENGER_NOTICE_PATH} target="_blank" rel="noreferrer">informativa per i passeggeri</a>, che spiega come STA usa i loro nomi.</p>}
       <p className="micro">{live ? 'In Il mio tour trovi ritrovo, programma, pernottamenti, chat e album del gruppo.' : 'Ritrovo, programma, pernottamenti, chat e foto: trovi tutto nel tuo tour. Questa conferma è simulata, senza prenotazioni, pagamenti o invii reali.'}</p>
     </section>
   </div>;
