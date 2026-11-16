@@ -13,7 +13,7 @@ export function pushAvailability() {
   return Boolean(publicKey && window.isSecureContext && 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window);
 }
 
-export async function saveGuidePushSubscription(userId) {
+export async function savePushSubscription(userId) {
   if (!pushAvailability()) throw new Error('Le notifiche push non sono disponibili su questo dispositivo. Apri l’Area personale da un indirizzo HTTPS aggiornato.');
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') throw new Error('Le notifiche non sono autorizzate. Puoi abilitarle dalle impostazioni del browser o dell’app.');
@@ -33,7 +33,7 @@ export async function saveGuidePushSubscription(userId) {
   return subscription;
 }
 
-export async function removeGuidePushSubscription(userId) {
+export async function removePushSubscription(userId) {
   if (!('serviceWorker' in navigator)) return;
   const registration = await navigator.serviceWorker.getRegistration('/');
   const subscription = await registration?.pushManager.getSubscription();
@@ -44,7 +44,7 @@ export async function removeGuidePushSubscription(userId) {
   if (error) throw error;
 }
 
-export async function sendGuidePush(payload) {
+export async function sendPush(payload) {
   // Pass the account session explicitly. This avoids iOS standalone apps
   // falling back to the public key when they invoke an Edge Function.
   const { data: { session } } = await supabase.auth.getSession();
@@ -56,4 +56,26 @@ export async function sendGuidePush(payload) {
   if (error) throw error;
   if (!data?.ok) throw new Error(data?.message || 'Invio della notifica non riuscito.');
   return data;
+}
+
+// Nomi storici, usati dalla schermata di prova del dispositivo.
+export const saveGuidePushSubscription = savePushSubscription;
+export const removeGuidePushSubscription = removePushSubscription;
+export const sendGuidePush = sendPush;
+
+/** Vero se questo dispositivo ha già un'iscrizione attiva alle notifiche. */
+export async function pushSubscriptionActive() {
+  if (!('serviceWorker' in navigator)) return false;
+  const registration = await navigator.serviceWorker.getRegistration('/');
+  return Boolean(await registration?.pushManager.getSubscription());
+}
+
+/**
+ * Su iPhone e iPad le notifiche web arrivano solo all'app aggiunta alla
+ * schermata Home e aperta da lì, non a Safari.
+ */
+export function needsHomeScreenInstall() {
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+  return ios && !standalone;
 }

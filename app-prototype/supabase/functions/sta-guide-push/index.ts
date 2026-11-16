@@ -52,9 +52,29 @@ Deno.serve(async request => {
     let recipientIds: string[] = [];
     let notification = { title: 'STA · Nuova richiesta', body: 'Una nuova richiesta attende la tua verifica.', url: '/' };
 
-    if (isTest) {
-      // The UI exposes this control only to guides. Sending a test to the caller's
-      // own subscription makes the device diagnostic independent from role sync.
+    if (body?.type === 'decision') {
+      // Esito di una richiesta, verso il cliente che l'ha inviata. Lo può
+      // chiedere solo una guida, e il testo dipende dallo stato salvato nel
+      // database, non da ciò che dichiara chi chiama.
+      const { data: guide } = await admin.from('sta_guides').select('user_id').eq('user_id', user.id).maybeSingle();
+      if (!guide) return json(request, { ok: false, message: 'Operazione riservata alle guide.' }, 403);
+      const bookingId = String(body?.bookingId || '');
+      const { data: booking, error: bookingError } = await admin.from('sta_bookings')
+        .select('id,user_id,tour_slug,status').eq('id', bookingId).maybeSingle();
+      const messages: Record<string, { title: string; body: (tour: string) => string }> = {
+        confirmed: { title: 'STA · Partecipazione confermata', body: tour => `La tua partecipazione a ${tour} è confermata. Apri l’app per prepararti.` },
+        declined: { title: 'STA · Richiesta non accolta', body: tour => `La tua richiesta per ${tour} non è stata accolta. Apri l’app per i dettagli.` },
+        cancelled: { title: 'STA · Partecipazione annullata', body: tour => `La tua partecipazione a ${tour} è stata annullata. Apri l’app per i dettagli.` },
+      };
+      const message = booking && messages[booking.status];
+      if (bookingError || !booking || !booking.user_id || !message) {
+        return json(request, { ok: false, message: 'Richiesta non valida.' }, 403);
+      }
+      recipientIds = [booking.user_id];
+      notification = { title: message.title, body: message.body(booking.tour_slug.replaceAll('-', ' ')), url: '/' };
+    } else if (isTest) {
+      // Prova disponibile a tutti dal profilo: va solo ai dispositivi di chi la
+      // chiede, quindi non serve controllare il ruolo.
       recipientIds = [user.id];
       notification = { title: 'STA · Notifiche attive', body: 'Questa è una notifica di prova inviata dall’Area personale.', url: '/' };
     } else {

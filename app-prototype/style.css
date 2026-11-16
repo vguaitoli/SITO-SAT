@@ -423,3 +423,5 @@ details[open]>summary>.advice-toggle::before{content:"−"}
 
 .pre-tour-info{scroll-margin-top:7rem}
 .media-upload-choice{display:flex;flex-direction:column;gap:10px;margin-top:14px}.media-upload-choice button{width:100%;min-height:48px}.media-retry{width:100%;min-height:48px;margin:10px 0}
+.push-settings{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.push-settings .secondary{width:100%;min-height:44px;margin-top:10px}
+.privacy-update-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.privacy-update-actions button{min-height:44px;padding:8px 14px}

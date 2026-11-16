@@ -44,6 +44,17 @@ export async function acknowledgePrivacy(version) {
   if (error) throw error;
 }
 
+/** Registra la presa visione di una versione aggiornata, senza toccare la prima. */
+export async function confirmPrivacyUpdate(version) {
+  const { error } = await supabase.rpc('sta_confirm_privacy_update', { p_version: version });
+  if (error) throw error;
+}
+
+/** Ultima versione dell'informativa di cui il profilo ha preso visione. */
+export function lastPrivacyVersion(profile) {
+  return profile?.privacy_current_version || profile?.privacy_version || '';
+}
+
 function bookingFromRow(item) {
   return {
     id: item.id, userId: item.user_id, slug: item.tour_slug, status: item.status, name: item.participant_name,

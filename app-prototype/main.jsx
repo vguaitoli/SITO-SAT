@@ -14,7 +14,7 @@ import staLogo from '../public/media/logo-sardegna-trail-avventura.png';
 import { CustomerPanel } from './AccountAccess.jsx';
 import AuthAccess from './AuthAccess.jsx';
 import ResetPassword from './ResetPassword.jsx';
-import { supabase, googleAccessPendingKey, acknowledgePrivacy, loadAccount, saveProfile, syncVehicles, createBooking, changeBooking, savePreferences } from './supabase.js';
+import { supabase, googleAccessPendingKey, acknowledgePrivacy, confirmPrivacyUpdate, lastPrivacyVersion, loadAccount, saveProfile, syncVehicles, createBooking, changeBooking, savePreferences } from './supabase.js';
 import DeviceTest from './DeviceTest.jsx';
 import TourUpdates from './TourUpdates.jsx';
 import { downloadTourCalendar } from './calendar.js';
@@ -39,7 +39,8 @@ import quadGalluraPhoto from './media/quad-gallura-ia.webp';
 import ssvGalluraPhoto from './media/ssv-gallura-ia.webp';
 import { eventChecklist, legacyPreparation, reuseChecklist, mergePersonalChecklist, checklistOrigin, groupChecklistItems } from './preparation.js';
 import { notifyNewBooking } from './booking-notifications.js';
-import { sendGuidePush } from './push-notifications.js';
+import { sendPush } from './push-notifications.js';
+import PushSettings from './PushSettings.jsx';
 const catalogTours = [...eventCatalog.events.filter(event => !appEvents.some(extra => extra.slug === event.slug)).map(event => appEventPartners[event.slug]?.bookingOptions ? { ...event, bookingOptions: appEventPartners[event.slug].bookingOptions } : event), ...appEvents];
 import './style.css';
 import './expedition.css';
@@ -251,6 +252,8 @@ function App() {
   const personalEntryInput = useRef(null);
   const [personalCategory, setPersonalCategory] = useState('');
   const [notice, setNotice] = useState('');
+  const [privacyUpdate, setPrivacyUpdate] = useState(false);
+  const [privacyUpdateSaving, setPrivacyUpdateSaving] = useState(false);
   const [readGuideNotices, setReadGuideNotices] = useSaved('read-guide-notices', []);
   useEffect(() => {
     if (!supabase) return;
@@ -296,6 +299,10 @@ function App() {
         sessionStorage.removeItem(googleAccessPendingKey);
         setAuthUser(user); setSignedIn(true); setIsGuide(data.isGuide);
         setAccount({ name: data.profile.full_name, email: data.profile.email, phone: data.profile.phone });
+        // Informativa cambiata dopo l'ultima presa visione: avviso non bloccante.
+        let dismissedUpdate = '';
+        try { dismissedUpdate = sessionStorage.getItem('sta-privacy-update-dismissed') || ''; } catch { /* storage non disponibile */ }
+        setPrivacyUpdate(Boolean(data.profile.privacy_acknowledged_at) && lastPrivacyVersion(data.profile) !== PRIVACY_VERSION && dismissedUpdate !== PRIVACY_VERSION);
         setOwnedVehicles(data.vehicles);
         setVehicles(data.vehicles.length ? [...new Set(data.vehicles.map(item => item.category))] : ['Maxienduro']);
         setMarketing(data.preferences.marketing);
@@ -384,6 +391,11 @@ function App() {
       try {
         const updated = await changeBooking(request.id, status);
         setBookingRequests(current => current.map(item => item.id === updated.id ? updated : item));
+        // Il cliente riceve l'esito sul telefono, se ha attivato le notifiche.
+        // Un invio non riuscito non deve bloccare la decisione già salvata.
+        if (isGuide && ['confirmed', 'declined', 'cancelled'].includes(updated.status) && updated.userId && updated.userId !== authUser.id) {
+          void sendPush({ type: 'decision', bookingId: updated.id }).catch(() => {});
+        }
         if (status === 'confirmed' && request.userId === authUser.id) setApprovalRequestId(request.id);
         if (updated.userId === authUser.id) {
           if (['confirmed', 'completed'].includes(updated.status)) setJoinedTours(current => [...new Set([...current, updated.slug])]);
@@ -577,6 +589,7 @@ function App() {
       <main id="main" {...((tutorialTarget || approvalTour) ? { inert: '' } : {})} className={`${detail ? 'detail-main ' : ''}page-enter`} key={tab + (detail?.slug || '')}>
         {tab !== 'edit-profile' && tab !== 'privacy' && <SectionHelp hasStays={!!tour?.stays?.length} section={bookingTour ? 'booking' : detail ? 'detail' : tab === 'active' && !activeOverview && tour ? (tripTab === 'Preparazione' ? 'preparation' : tripTab === 'Programma' ? 'journey-program' : tripTab === 'Chat e foto' ? (groupSection === 'Foto e video' ? 'journey-photos' : 'journey-chat') : 'journey') : tab} blocked={welcomeBusy || !!approvalTour || new URLSearchParams(location.search).get('anteprima') === 'conferma'} />}
         {notice && <div className="notice" role="status">{notice}<button aria-label="Chiudi messaggio" onClick={() => setNotice('')}><X size={18} /></button></div>}
+        {privacyUpdate && tab !== 'privacy' && <div className="notice privacy-update" role="status"><div><strong>Abbiamo aggiornato l’informativa privacy.</strong> Ti spieghiamo come trattiamo notifiche, foto dell’album e dati dopo l’eliminazione dell’account.<div className="privacy-update-actions"><button className="secondary" type="button" onClick={() => go('privacy')}>Leggi l’informativa</button><button className="primary" type="button" disabled={privacyUpdateSaving} onClick={async () => { setPrivacyUpdateSaving(true); try { await confirmPrivacyUpdate(PRIVACY_VERSION); setPrivacyUpdate(false); } catch { setNotice('Non siamo riusciti a registrare la presa visione. Riprova più tardi.'); } finally { setPrivacyUpdateSaving(false); } }}>Ho letto</button></div></div><button aria-label="Chiudi avviso" onClick={() => { try { sessionStorage.setItem('sta-privacy-update-dismissed', PRIVACY_VERSION); } catch { /* storage non disponibile */ } setPrivacyUpdate(false); }}><X size={18} /></button></div>}
         {new URLSearchParams(location.search).get('anteprima') === 'conferma' && !detail && !bookingTour && tab === 'home' ? <><p className="micro">Anteprima del messaggio · nessuna iscrizione modificata</p><TourUpdates tours={allTours.filter(event => event.slug === 'la-via-dei-giganti-2026')} notices={{ 'la-via-dei-giganti-2026': [bookingConfirmation(allTours.find(event => event.slug === 'la-via-dei-giganti-2026'), 'preview')] }} favorites={[]} joined={['la-via-dei-giganti-2026']} readIds={[]} onRead={() => {}} onPrepare={event => openJourney(event.slug, 'Preparazione')} onOpen={event => openJourney(event.slug)} /></> : bookingTour ? <BookingForm account={account} garage={ownedVehicles} onAccountSave={saveAccount} tour={bookingTour} onBack={() => setBookingTour(null)} onSave={async (data, newGarageVehicle) => {
             if (!supabase || !authUser) { setNotice('Accedi per inviare la richiesta.'); return; }
             try {
@@ -597,7 +610,7 @@ function App() {
               if (!silentTest) {
                 void Promise.allSettled([
                   notifyNewBooking(submittedTour, data),
-                  sendGuidePush({ bookingId: createdBooking.id }),
+                  sendPush({ bookingId: createdBooking.id }),
                 ]);
               }
               if (newGarageVehicle && !await saveAccount(bookingAccount, [...ownedVehicles, newGarageVehicle])) {
@@ -711,7 +724,8 @@ function App() {
               <label className="switch-label" data-help="new-tours"><span>Avvisi sui nuovi tour<small>Ricevi avvisi sulle nuove partenze delle categorie che ti interessano. Facoltativo.</small></span><input type="checkbox" role="switch" checked={notifications} onChange={e => updatePreference('new_tours', e.target.checked)} /></label>
               <label className="switch-label" data-help="newsletter"><span>Newsletter STA<small>Ricevi via email novità STA e racconti di viaggio. Facoltativo.</small></span><input type="checkbox" role="switch" checked={newsletter} onChange={e => updatePreference('newsletter', e.target.checked)} /></label>
               <label className="switch-label" data-help="marketing"><span>Marketing e promozioni<small>Ricevi via email offerte e iniziative commerciali STA. Facoltativo.</small></span><input type="checkbox" role="switch" checked={marketing} onChange={e => updatePreference('marketing', e.target.checked)} /></label>
-              <p className="micro">Puoi cambiare queste scelte quando vuoi. Le preferenze vengono salvate nel tuo account. Le comunicazioni automatiche non sono ancora attive.</p>
+              <p className="micro">Puoi cambiare queste scelte quando vuoi. Le preferenze vengono salvate nel tuo account. Le email automatiche non sono ancora attive.</p>
+              {supabase && authUser && <PushSettings userId={authUser.id} isGuide={isGuide} />}
             </section>
             <button className="garage-summary" data-help="checklists" onClick={() => go('checklists')}><List size={21} /><span>Modifica le mie checklist</span><ChevronRight size={18} /></button>
             <section className="preferences" data-help="interests"><h3>I miei interessi</h3><p>Le categorie da mostrare in “Per te”.</p><div className="vehicle-grid">{categories.map(category => <button className={vehicles.includes(category) ? 'vehicle selected' : 'vehicle'} key={category} aria-pressed={vehicles.includes(category)} onClick={() => toggleVehicle(category)}><VehicleIcon type={category} size={44} /><strong>{category}</strong>{vehicles.includes(category) ? <Check size={18} /> : <Plus size={18} />}</button>)}</div></section>
