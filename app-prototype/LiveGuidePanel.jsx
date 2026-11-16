@@ -24,7 +24,8 @@ export default function LiveGuidePanel({ tours, requests, onChangeStatus, onBack
     } catch (cause) { setError(cause.message); }
   }
   const filtered = customers.filter(item => `${item.full_name} ${item.email}`.toLowerCase().includes(query.toLowerCase()));
-  const participants = new Set(requests.filter(item => item.status === 'completed').map(item => item.userId));
+  // Le prenotazioni di account eliminati non hanno più userId: non sono iscritti attuali.
+  const participants = new Set(requests.filter(item => item.status === 'completed' && item.userId).map(item => item.userId));
   const conversion = customers.length ? Math.round(participants.size / customers.length * 100) : 0;
   return <><button className="back" onClick={onBack}>← Profilo</button>
     <div className="page-heading"><h1>Pannello guida</h1><p>Richieste e iscritti dell’area personale.</p></div>

@@ -41,7 +41,7 @@ create table if not exists public.sta_vehicles (
 );
 create table if not exists public.sta_bookings (
   id uuid primary key,
-  user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
+  user_id uuid references auth.users(id) on delete set null default auth.uid(), -- la prenotazione resta se l'account viene eliminato: vedi supabase-bookings-keep-on-account-delete.sql
   tour_slug text not null,
   status text not null default 'pending' check (status in ('pending','confirmed','declined','withdrawn','cancelled','completed','absent')),
   participant_name text not null,
@@ -55,7 +55,7 @@ create table if not exists public.sta_bookings (
   notes text not null default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  decided_by uuid references auth.users(id),
+  decided_by uuid references auth.users(id) on delete set null,
   decided_at timestamptz
 );
 create table if not exists public.sta_tour_guides (
@@ -225,7 +225,7 @@ begin
   select * into current_booking from public.sta_bookings where id = p_id for update;
   if not found then raise exception 'Richiesta non trovata'; end if;
   if not public.sta_is_guide() then
-    if current_booking.user_id <> auth.uid() or current_booking.status <> 'pending' or p_status <> 'withdrawn' then
+    if current_booking.user_id is distinct from auth.uid() or current_booking.status is distinct from 'pending' or p_status is distinct from 'withdrawn' then
       raise exception 'Operazione non autorizzata';
     end if;
   elsif not (
