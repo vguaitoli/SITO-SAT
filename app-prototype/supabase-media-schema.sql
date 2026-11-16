@@ -5,7 +5,7 @@ begin;
 create table if not exists public.sta_tour_media (
   id uuid primary key,
   tour_slug text not null,
-  uploader_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
+  uploader_id uuid references auth.users(id) on delete set null default auth.uid(), -- resta nell'album anche se l'account viene eliminato: vedi supabase-media-keep-on-account-delete.sql
   storage_path text not null unique,
   original_name text not null,
   uploader_name text not null default 'Partecipante STA',
