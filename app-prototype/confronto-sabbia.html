@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>STA · Confronto del sabbia</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eeeae1;color:#252019;font:15px system-ui,sans-serif}
+main{max-width:1060px;margin:auto;padding:24px 16px 40px}
+header small{color:#34483d;font-weight:800;letter-spacing:.13em}
+h1{font-size:clamp(29px,5vw,42px);letter-spacing:-.05em;margin:5px 0}
+header p{margin:6px 0 18px;color:#574f43}
+.controls{display:flex;gap:7px;margin-bottom:16px}
+button{font:inherit;font-weight:700;min-height:44px;border-radius:8px;padding:8px 11px;cursor:pointer}
+button:focus-visible{outline:3px solid #8f7d67;outline-offset:2px}
+.controls button{border:1px solid #8f7d67;background:#faf7ef;color:#252019}
+.controls button[aria-pressed=true]{background:#34483d;color:#fff7e8}
+.compare{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.variant{min-width:0;--surface:#faf7ef;--paper:#fffdf7;--ink:#252019;--muted:#625b50;--line:#ddd5c8}
+.compare[data-theme=dark] .variant{--surface:#1c1814;--paper:#28221c;--ink:#faf7ef;--muted:#d6cbbc;--line:#53483e}
+.variant h2{font-size:17px;margin:0 0 4px}.variant>p{font-size:12px;margin:0 0 9px;color:#574f43}
+.mock{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:12px;box-shadow:0 6px 16px #241a1216}
+.mast{background:#34483d;color:#fff7e8;border-radius:9px;padding:10px 12px}
+.mast small{font-size:9px;letter-spacing:.12em}.mast h3{margin:4px 0;font-size:19px}
+.list{background:var(--paper);border:1px solid var(--line);margin:10px 0;border-radius:8px;padding:0 10px}
+.row{display:flex;gap:7px;align-items:center;min-height:38px;font-size:13px}.row+.row{border-top:1px solid var(--line)}
+.box{display:grid;place-items:center;width:15px;height:15px;border:1px solid #8f7d67;border-radius:4px}.done{background:#34483d;color:white;font-size:11px}
+.actions{display:grid;gap:6px}.action{display:grid;place-items:center;min-height:44px;border:1px solid transparent;border-radius:8px;font-size:13px;font-weight:750;text-align:center;padding:6px}
+.primary{background:#34483d;color:#fff7e8}
+.secondary{background:var(--sand);border-color:var(--edge);color:#252019}
+.quiet{color:var(--muted)}
+@media(max-width:760px){.compare{grid-template-columns:repeat(3,minmax(245px,1fr));overflow:auto;scroll-snap-type:x proximity;padding-bottom:13px}.variant{scroll-snap-align:start}}
+</style>
+</head>
+<body><main>
+<header><small>SARDEGNA TRAIL AVVENTURA</small><h1>Quanto sabbia?</h1><p>Lo stesso pulsante secondario in tre toni. Su telefono, scorri le proposte di lato.</p></header>
+<div class="controls" role="group" aria-label="Tema dell’anteprima"><button data-theme="light" type="button" aria-pressed="true">Tema chiaro</button><button data-theme="dark" type="button" aria-pressed="false">Tema scuro</button></div>
+<div class="compare" data-theme="light" tabindex="0" aria-label="Tre toni di sabbia"></div>
+<template id="screen"><div class="mock">
+<div class="mast"><small>PREPARAZIONE</small><h3>La tua checklist</h3></div>
+<div class="list"><div class="row"><span class="box done" aria-hidden="true">✓</span>Guanti di ricambio</div><div class="row"><span class="box" aria-hidden="true"></span>Power bank</div></div>
+<div class="actions"><span class="action primary">+ Aggiungi alla lista</span><span class="action secondary">Dividi per categoria</span><span class="action quiet">Rimuovi categorie</span></div>
+</div></template>
+<script>
+const compare = document.querySelector('.compare');
+for (const [title, copy, sand, edge] of [
+  ['A · Sabbia attuale','Più presente e più caldo.','#bcaa92','#95826b'],
+  ['B · Sabbia chiaro','Più leggero, con bordo tortora.','#e5dac9','#9b8973'],
+  ['C · Avorio con bordo','Quasi neutro, con bordo tortora.','#faf7ef','#9b8973']
+]) {
+  const section = document.createElement('section');
+  section.className = 'variant';
+  section.style.setProperty('--sand',sand);
+  section.style.setProperty('--edge',edge);
+  const h = document.createElement('h2'); h.textContent = title;
+  const p = document.createElement('p'); p.textContent = copy;
+  section.append(h,p,document.querySelector('#screen').content.cloneNode(true));
+  compare.append(section);
+}
+const controls = document.querySelectorAll('button[data-theme]');
+for (const button of controls) button.addEventListener('click',() => {
+  compare.dataset.theme = button.dataset.theme;
+  for (const control of controls) control.setAttribute('aria-pressed',String(control === button));
+});
+</script>
+</main></body></html>

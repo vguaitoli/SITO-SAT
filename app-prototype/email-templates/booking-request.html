@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Nuova richiesta · {{ evento }}</title>
+  </head>
+  <body style="margin:0;padding:0;background:#ede7dc;color:#29251e;font-family:Arial,Helvetica,sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ede7dc;">
+      <tr>
+        <td align="center" style="padding:26px 12px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:540px;background:#fffaf0;border:1px solid #dcd1bf;border-top:4px solid #30463a;border-radius:12px;">
+            <tr>
+              <td style="padding:24px 24px 0;">
+                <p style="margin:0 0 16px;padding-bottom:16px;border-bottom:1px solid #ded3c0;color:#635442;font-size:11px;font-weight:bold;letter-spacing:1.5px;">SARDEGNA TRAIL AVVENTURA</p>
+                <p style="margin:0 0 8px;color:#635442;font-size:14px;font-weight:bold;">Nuova richiesta di partecipazione</p>
+                <h1 style="margin:0 0 7px;font-size:29px;line-height:1.16;overflow-wrap:anywhere;">{{ evento }}</h1>
+                <p style="margin:0 0 15px;font-size:15px;line-height:1.5;">{{ periodo }}</p>
+                <p style="margin:0 0 20px;"><span style="display:inline-block;background:#eee5d6;color:#4f4030;padding:6px 10px;border-radius:5px;font-size:13px;font-weight:bold;">Da valutare</span></p>
+                <p style="margin:0 0 8px;font-size:17px;font-weight:bold;">{{ nome }}</p>
+                <p style="margin:0 0 20px;font-size:14px;line-height:1.6;overflow-wrap:anywhere;">{{ email }}<br>{{ telefono }}</p>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #ded3c0;font-size:14px;line-height:1.55;table-layout:fixed;">
+                  <tr><td width="38%" style="padding:10px 10px 10px 0;color:#635442;vertical-align:top;">Mezzo</td><td style="padding:10px 0;overflow-wrap:anywhere;">{{ mezzo }}</td></tr>
+                  <tr><td style="padding:9px 10px 9px 0;border-top:1px solid #eee5d6;color:#635442;vertical-align:top;">Partecipanti</td><td style="padding:9px 0;border-top:1px solid #eee5d6;">{{ partecipanti_totali }}</td></tr>
+                  <tr><td style="padding:9px 10px 9px 0;border-top:1px solid #eee5d6;color:#635442;vertical-align:top;">Passeggeri</td><td style="padding:9px 0;border-top:1px solid #eee5d6;overflow-wrap:anywhere;">{{ altri_partecipanti }}</td></tr>
+                  <tr><td style="padding:9px 10px 9px 0;border-top:1px solid #eee5d6;color:#635442;vertical-align:top;">Servizi richiesti</td><td style="padding:9px 0;border-top:1px solid #eee5d6;white-space:pre-line;overflow-wrap:anywhere;">{{ servizi_richiesti }}</td></tr>
+                  <tr><td style="padding:9px 10px 9px 0;border-top:1px solid #eee5d6;color:#635442;vertical-align:top;">Note</td><td style="padding:9px 0;border-top:1px solid #eee5d6;white-space:pre-line;overflow-wrap:anywhere;">{{ note }}</td></tr>
+                </table>
+                <p style="margin:21px 0 0;"><a href="https://sta-app-preview.vercel.app/" style="display:inline-block;background:#30463a;color:#fffaf0;text-decoration:none;font-weight:bold;font-size:15px;line-height:20px;padding:13px 16px;border-radius:7px;">Apri l’Area personale</a></p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:4px 24px 14px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                  <tr>
+                    <td style="padding-right:10px;color:#635442;font-size:13px;line-height:1.5;vertical-align:middle;">Trovi la richiesta nel <strong>Pannello guida</strong>, sotto <strong>Prenotazioni</strong>.</td>
+                    <td align="right" width="104" style="vertical-align:middle;"><img src="https://sta-app-preview.vercel.app/assets/logo-sardegna-trail-avventura-s19SlSAw.png" width="104" height="104" alt="" style="display:block;border:0;filter:grayscale(1) sepia(1);opacity:0.17;"></td>
+                  </tr>
+                </table>
+                <p style="margin:0;padding-top:12px;border-top:1px solid #ded3c0;color:#635442;font-size:11px;line-height:1.5;overflow-wrap:anywhere;">Riferimento {{ riferimento }}</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STA · Confronto distribuzione colori</title>
+<style>
+:root{color-scheme:light;font-family:system-ui,sans-serif;background:#eeeae1;color:#252019}
+*{box-sizing:border-box}body{margin:0}main{max-width:1160px;margin:auto;padding:24px 16px 44px}h1{font-size:clamp(27px,4vw,43px);letter-spacing:-.055em;margin:5px 0}p{line-height:1.5}header>p{margin:6px 0 17px;color:#554d41}.brand{font-size:11px;font-weight:800;letter-spacing:.16em;color:#34483d}
+.controls{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:18px}.controls button{min-height:44px;padding:8px 16px;border:1px solid #756d60;border-radius:9px;color:#252019;background:#faf7ef;font:inherit;font-weight:650;cursor:pointer}.controls button[aria-pressed=true]{background:#34483d;color:#fff7e8}.controls button:focus-visible{outline:3px solid #796044;outline-offset:3px}
+.compare{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.variant{min-width:0}.variant>h2{font-size:18px;margin:0 0 4px}.variant>p{color:#554d41;font-size:13px;margin:0 0 10px}
+.mock{--forest:#34483d;--deep:#24362d;--ivory:#faf7ef;--paper:#fffdf7;--sand:#bcaa92;--ink:#252019;--rule:#dcd4c5;--mast:var(--forest);--mast-ink:#fff7e8;--section:var(--forest);--section-ink:#fff7e8;--secondary:var(--forest);--secondary-ink:#fff7e8;--nav-bg:var(--forest);--nav-ink:#fff7e8;--category-bg:#e9e3d7;--category-ink:#252019;--tile:#f0eadf;--tile-ink:#252019;overflow:hidden;background:var(--ivory);border:1px solid #cfc7b7;border-radius:15px;box-shadow:0 8px 22px #2b211413}
+.balanced{--section:#e4e9de;--section-ink:#273a2f;--secondary:var(--sand);--secondary-ink:#252019;--nav-bg:var(--ivory);--nav-ink:#34483d;--category-bg:#eee6d7;--tile:var(--forest);--tile-ink:#fff7e8}
+.ivory{--mast:#f2ebdd;--mast-ink:#252019;--section:#f4eee3;--section-ink:#252019;--secondary:#e8decd;--secondary-ink:#252019;--nav-bg:var(--ivory);--nav-ink:#34483d;--category-bg:#f1ebdf;--tile:#eee5d6;--tile-ink:#252019}
+.appbar{display:flex;justify-content:space-between;padding:12px 13px;background:var(--paper);border-bottom:1px solid var(--rule);font-size:10px;font-weight:800;letter-spacing:.06em}.appbar span:last-child{color:#605649}.screen{padding:12px;min-height:390px}.mast{border-radius:11px;background:var(--mast);color:var(--mast-ink);padding:12px 13px;margin-bottom:11px;border:1px solid #34483d36}.mast small{font-weight:750;font-size:9px;letter-spacing:.1em}.mast h3{font-size:22px;line-height:1.1;letter-spacing:-.04em;margin:4px 0}.mast p{font-size:12px;margin:4px 0 0}.section{background:var(--paper);border:1px solid var(--rule);border-radius:10px;overflow:hidden}.section h4{margin:0;background:var(--section);color:var(--section-ink);padding:9px 11px;font-size:13px}.group{background:var(--category-bg);color:var(--category-ink);padding:4px 7px;border-radius:5px;margin:8px 9px 2px;font-size:10px;font-weight:800}.line{display:flex;align-items:center;gap:8px;margin-inline:9px;min-height:32px;padding:5px 3px;border-bottom:1px solid var(--rule);font-size:12px}.line:last-child{border:0}.box{border:1px solid #716758;width:14px;height:14px;display:grid;place-items:center;border-radius:4px;font-size:10px;color:#fff7e8}.box.done{background:var(--forest);border-color:var(--forest)}.actions{display:grid;gap:6px;margin-top:10px}.action{display:flex;align-items:center;justify-content:center;min-height:39px;padding:7px;border-radius:8px;background:var(--forest);color:#fff7e8;font-size:12px;font-weight:750}.action.secondary{background:var(--secondary);color:var(--secondary-ink);border:1px solid #63554445}.appnav{display:flex;justify-content:space-around;gap:3px;background:var(--nav-bg);color:var(--nav-ink);border-top:1px solid var(--rule);padding:7px;font-size:10px;font-weight:650}.appnav span{padding:5px 6px}.appnav .current{background:var(--forest);color:#fff7e8;border-radius:6px;outline:1px solid #bcaa92}
+.tours{display:grid;grid-template-columns:1fr 1fr;gap:7px}.tour{min-width:0;background:var(--paper);border:1px solid var(--rule);border-radius:9px;overflow:hidden}.tour-head{padding:10px 8px;background:var(--tile);color:var(--tile-ink);font-size:11px;font-weight:800;letter-spacing:.06em}.tour-body{padding:8px;font-size:11px;line-height:1.45}.tour-body strong{display:block;font-size:13px;line-height:1.2;margin-bottom:6px}.tour-foot{padding:7px 8px;background:var(--category-bg);font-size:11px;font-weight:750}.view[hidden]{display:none}
+@media(max-width:760px){.compare{grid-template-columns:repeat(3, minmax(255px,1fr));overflow:auto;padding:0 2px 15px;scroll-snap-type:x proximity}.variant{scroll-snap-align:start}.screen{min-height:380px}}
+</style>
+</head>
+<body><main>
+<header><div class="brand">SARDEGNA TRAIL AVVENTURA</div><h1>Dove mettiamo il colore?</h1><p>Stesso layout, tre modi di distribuire verde bosco, avorio e sabbia. Su telefono, scorri le proposte in orizzontale.</p></header>
+<div class="controls" role="group" aria-label="Schermata da confrontare"><button type="button" data-view="checklist" aria-pressed="true">Checklist</button><button type="button" data-view="catalogo" aria-pressed="false">Catalogo tour</button></div>
+<div class="compare" tabindex="0" aria-label="Confronto delle tre proposte"></div>
+<template id="mock"><div class="mock">
+<div class="appbar"><span>SARDEGNA TRAIL AVVENTURA</span><span>ANTEPRIMA</span></div>
+<div class="screen view" data-screen="checklist"><div class="mast"><small>PREPARAZIONE</small><h3>La tua checklist</h3><p>Honda XR Tour · 2 di 4 pronti</p></div>
+<section class="section"><h4>Le tue aggiunte</h4><div class="group">ABBIGLIAMENTO</div><div class="line"><span class="box done">✓</span>Guanti di ricambio</div><div class="line"><span class="box"></span>Maglia termica</div><div class="group">ELETTRONICA</div><div class="line"><span class="box done">✓</span>Power bank</div><div class="line"><span class="box"></span>Cavo USB</div></section><div class="actions"><div class="action">+ Aggiungi un oggetto</div><div class="action secondary">Dividi per categoria</div></div></div>
+<div class="screen view" data-screen="catalogo" hidden><div class="mast"><small>PARTENZE</small><h3>Tour in programma</h3><p>Scegli la tua prossima avventura.</p></div><div class="tours"><article class="tour"><div class="tour-head">ENDURO</div><div class="tour-body"><strong>Honda XR Tour</strong>19–22 novembre 2026</div><div class="tour-foot">Quota su richiesta</div></article><article class="tour"><div class="tour-head">4×4</div><div class="tour-body"><strong>Winter Trail Sardegna</strong>4–8 dicembre 2026</div><div class="tour-foot">650 € a persona</div></article></div><div class="actions"><div class="action">Esplora i tour</div><div class="action secondary">Per te</div></div></div>
+<div class="appnav"><span>Home</span><span data-nav="catalogo">Tour</span><span data-nav="checklist" class="current">Il mio tour</span><span>Profilo</span></div>
+</div></template>
+<script>
+const options = [
+  ['forest','A · Bosco dominante','Verde su intestazioni, sezioni, azioni e navigazione.'],
+  ['balanced','B · Bosco e sabbia','Verde per orientarsi; sabbia per le azioni secondarie.'],
+  ['ivory','C · Avorio operativo','Superfici chiare; il verde indica l’azione principale.'],
+];
+const comparison = document.querySelector('.compare');
+for (const [style, name, description] of options) {
+  const variant = document.createElement('section');
+  variant.className = 'variant';
+  const heading = document.createElement('h2');
+  heading.textContent = name;
+  const copy = document.createElement('p');
+  copy.textContent = description;
+  const screen = document.querySelector('#mock').content.cloneNode(true);
+  screen.querySelector('.mock').classList.add(style);
+  variant.append(heading, copy, screen);
+  comparison.append(variant);
+}
+document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => {
+  const view = button.dataset.view;
+  document.querySelectorAll('[data-view]').forEach(control => control.setAttribute('aria-pressed', String(control === button)));
+  document.querySelectorAll('[data-screen]').forEach(screen => { screen.hidden = screen.dataset.screen !== view; });
+  document.querySelectorAll('[data-nav]').forEach(item => item.classList.toggle('current', item.dataset.nav === view));
+}));
+</script>
+</main></body></html>

@@ -16,6 +16,9 @@ export default defineConfig({
   resolve: {
     alias: { "@": path.resolve(process.cwd(), "src") },
   },
+  // Come @vitejs/plugin-react: JSX senza importare React in ogni componente
+  // (l'Area personale si affida a questo).
+  esbuild: { jsx: "automatic" },
   test: {
     environment: "jsdom",
     include: [
@@ -23,6 +26,7 @@ export default defineConfig({
       "src/seo/**/*.test.js",
       "scripts/**/*.test.mjs",
       "api/**/*.test.mjs",
+      "app-prototype/*.test.{js,jsx}",
     ],
     globals: false,
     restoreMocks: true,
