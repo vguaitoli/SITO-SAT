@@ -11,6 +11,10 @@
  * finché Tina Cloud non reindicizza il branch.
  */
 export const GROUP_OVERRIDES = {
+  "winter-enduro-raid-2027": {
+    label: "Posti su richiesta",
+    sentence: "Per la disponibilità dei posti scrivici.",
+  },
   "capodanno-in-quad-nord-sardegna-2026": {
     label: "Massimo 10 partecipanti",
     sentence: "Il gruppo è di massimo 10 partecipanti.",

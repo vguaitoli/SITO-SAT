@@ -20,6 +20,10 @@
  * finché Tina Cloud non reindicizza il branch.
  */
 export const HERO_IMAGES = {
+  "winter-enduro-raid-2027": {
+    src: "/media/reali/enduro-raid-pilota-orizzontale-941.webp",
+    alt: "Pilota di enduro su un sentiero di roccia tra le sughere, con le montagne di granito sullo sfondo",
+  },
   "wild-camp-ferragosto-2026": {
     src: "/media/reali/4x4exp-nuvole-1200.webp",
     alt: "Fuoristrada 4x4 su un crinale sopra il mare di nuvole tra le montagne della Sardegna",
