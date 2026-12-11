@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react";
 import { Toaster } from "@/components/ui/toaster"
 import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
-import { BrowserRouter as Router, Route, Routes } from 'react-router-dom';
+import { BrowserRouter as Router, Navigate, Route, Routes } from 'react-router-dom';
 import ScrollToTop from './components/ScrollToTop';
 import SeoHead from '@/components/SeoHead';
 import BackgroundMusic from '@/components/BackgroundMusic';
@@ -13,7 +13,6 @@ const PageNotFound = lazy(() => import('./lib/PageNotFound'));
 const Collaborations = lazy(() => import('./pages/Collaborations'));
 const Africa = lazy(() => import('./pages/Africa'));
 const Home = lazy(() => import('./pages/Home'));
-const TourItinerari = lazy(() => import('./pages/TourItinerari'));
 const CatalogDetailPage = lazy(() => import('./pages/CatalogDetailPage'));
 const CategoriaPage = lazy(() => import('./pages/CategoriaPage'));
 const Events = lazy(() => import('./pages/Events'));
@@ -43,8 +42,8 @@ const SiteRoutes = () => {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/esperienze/:cat" element={<CategoriaPage />} />
-        <Route path="/itinerari" element={<TourItinerari />} />
-        <Route path="/tour/:slug" element={<CatalogDetailPage kind="tour" />} />
+        <Route path="/itinerari" element={<Navigate to="/eventi" replace />} />
+        <Route path="/tour/:slug" element={<Navigate to="/eventi" replace />} />
         <Route path="/collaborazioni" element={<Collaborations />} />
         <Route path="/viaggi-africa" element={<Africa />} />
         <Route path="/viaggi-africa/:slug" element={<Africa />} />
@@ -58,8 +57,8 @@ const SiteRoutes = () => {
         <Route path="/prenotazioni" element={<Booking />} />
         <Route path="/en" element={<Home />} />
         <Route path="/en/experiences/:cat" element={<CategoriaPage />} />
-        <Route path="/en/tours" element={<TourItinerari />} />
-        <Route path="/en/tours/:slug" element={<CatalogDetailPage kind="tour" />} />
+        <Route path="/en/tours" element={<Navigate to="/en/events" replace />} />
+        <Route path="/en/tours/:slug" element={<Navigate to="/en/events" replace />} />
         <Route path="/en/collaborations" element={<Collaborations />} />
         <Route path="/en/africa-trips" element={<Africa />} />
         <Route path="/en/africa-trips/:slug" element={<Africa />} />
@@ -72,8 +71,8 @@ const SiteRoutes = () => {
         <Route path="/en/booking" element={<Booking />} />
         <Route path="/fr" element={<Home />} />
         <Route path="/fr/experiences/:cat" element={<CategoriaPage />} />
-        <Route path="/fr/circuits" element={<TourItinerari />} />
-        <Route path="/fr/circuits/:slug" element={<CatalogDetailPage kind="tour" />} />
+        <Route path="/fr/circuits" element={<Navigate to="/fr/evenements" replace />} />
+        <Route path="/fr/circuits/:slug" element={<Navigate to="/fr/evenements" replace />} />
         <Route path="/fr/collaborations" element={<Collaborations />} />
         <Route path="/fr/voyages-afrique" element={<Africa />} />
         <Route path="/fr/voyages-afrique/:slug" element={<Africa />} />

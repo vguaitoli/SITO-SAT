@@ -1,5 +1,13 @@
 {
   "trailingSlash": false,
+  "redirects": [
+    { "source": "/itinerari", "destination": "/eventi", "permanent": true },
+    { "source": "/tour/:slug", "destination": "/eventi", "permanent": true },
+    { "source": "/en/tours", "destination": "/en/events", "permanent": true },
+    { "source": "/en/tours/:slug", "destination": "/en/events", "permanent": true },
+    { "source": "/fr/circuits", "destination": "/fr/evenements", "permanent": true },
+    { "source": "/fr/circuits/:slug", "destination": "/fr/evenements", "permanent": true }
+  ],
   "rewrites": [
     {
       "source": "/collaborazioni",
@@ -41,8 +49,6 @@
     { "source": "/admin", "destination": "/admin/index.html" },
     { "source": "/privacy", "destination": "/_seo/privacy.html" },
     { "source": "/cookie-policy", "destination": "/_seo/cookie-policy.html" },
-    { "source": "/itinerari", "destination": "/_seo/itinerari.html" },
-    { "source": "/tour/:slug", "destination": "/_seo/tour/:slug.html" },
     { "source": "/eventi", "destination": "/_seo/eventi.html" },
     { "source": "/eventi/:slug", "destination": "/_seo/eventi/:slug.html" },
     { "source": "/blog", "destination": "/_seo/blog.html" },
@@ -51,8 +57,6 @@
     { "source": "/en", "destination": "/_seo/en.html" },
     { "source": "/en/privacy", "destination": "/_seo/en/privacy.html" },
     { "source": "/en/cookie-policy", "destination": "/_seo/en/cookie-policy.html" },
-    { "source": "/en/tours", "destination": "/_seo/en/tours.html" },
-    { "source": "/en/tours/:slug", "destination": "/_seo/en/tours/:slug.html" },
     { "source": "/en/events", "destination": "/_seo/en/events.html" },
     { "source": "/en/events/:slug", "destination": "/_seo/en/events/:slug.html" },
     { "source": "/en/blog", "destination": "/_seo/en/blog.html" },
@@ -61,8 +65,6 @@
     { "source": "/fr", "destination": "/_seo/fr.html" },
     { "source": "/fr/confidentialite", "destination": "/_seo/fr/confidentialite.html" },
     { "source": "/fr/politique-cookies", "destination": "/_seo/fr/politique-cookies.html" },
-    { "source": "/fr/circuits", "destination": "/_seo/fr/circuits.html" },
-    { "source": "/fr/circuits/:slug", "destination": "/_seo/fr/circuits/:slug.html" },
     { "source": "/fr/evenements", "destination": "/_seo/fr/evenements.html" },
     { "source": "/fr/evenements/:slug", "destination": "/_seo/fr/evenements/:slug.html" },
     { "source": "/fr/blog", "destination": "/_seo/fr/blog.html" },

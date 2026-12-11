@@ -19,7 +19,6 @@ const ribbonSlugs = [
 
 const navItems = [
   { label: "Esperienze", href: "#esperienze" },
-  { label: "Tour", href: "/itinerari" },
   { label: "Chi Siamo", href: "#guide" },
   { label: "Gallery", href: "#gallery" },
   { label: "Blog", href: "/blog" },

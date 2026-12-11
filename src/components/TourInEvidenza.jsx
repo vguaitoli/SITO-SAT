@@ -41,15 +41,10 @@ export default function TourInEvidenza() {
     .sort((a, b) => (dataEvento(a.date)?.getTime() || 0) - (dataEvento(b.date)?.getTime() || 0))
     .map((evento) => ({ item: evento, kind: "event" }));
 
-  const itinerari = content.tourNames
-    .map((name) => tours.find((tour) => tour.name === name))
-    .filter(Boolean)
-    .map((tour) => ({ item: tour, kind: "tour" }));
-
-  const featured = [...inProgramma, ...itinerari].slice(0, IN_EVIDENZA);
+  const featured = inProgramma.slice(0, IN_EVIDENZA);
   const ciSonoEventi = featured.some((voce) => voce.kind === "event");
-  const ctaHref = ciSonoEventi ? "/eventi" : "/itinerari";
-  const ctaLabel = ciSonoEventi ? t("Vedi il calendario") : t("Vedi tutti gli itinerari");
+  const ctaHref = "/eventi";
+  const ctaLabel = t("Vedi il calendario");
 
   return (
     <section id="tour-in-evidenza" className="bg-[var(--surface-light)] topo-bg py-24 lg:py-32">

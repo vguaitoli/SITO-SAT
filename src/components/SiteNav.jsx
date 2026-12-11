@@ -13,7 +13,6 @@ const navLinks = [
   { label: "Esperienze", href: "#esperienze" },
   { label: "Eventi", href: "/eventi" },
   { label: "Viaggi in Africa", href: "/viaggi-africa" },
-  { label: "Itinerari", href: "/itinerari" },
   { label: "Corsi Off-road", href: "/esperienze/corsi-off-road" },
   { label: "Noleggio", href: "/esperienze/noleggio" },
   { label: "Chi Siamo", href: "#guide" },

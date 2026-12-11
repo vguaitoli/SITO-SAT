@@ -27,18 +27,17 @@ function Counter({ value, suffix }) {
 }
 
 export default function TrustBar() {
-  const { tours } = useSiteContent();
+  const { events } = useSiteContent();
   const { t } = useI18n();
   // Solo dati verificabili dai contenuti del sito: nessuna statistica inventata.
   const stats = [
     { value: CATEGORIE.length, suffix: "", label: t("Esperienze proposte") },
-    { value: tours.length, suffix: "", label: t("Itinerari disponibili") },
-    { value: new Set(tours.map((tour) => tour.livello)).size, suffix: "", label: t("Livelli di difficoltà") },
+    { value: events.filter((e) => new Date(e.endDate || e.date) >= new Date(new Date().setHours(0, 0, 0, 0))).length, suffix: "", label: t("Prossime partenze") },
   ];
 
   return (
     <section className="bg-[#1C1814] py-12 lg:py-16">
-      <div className="max-w-4xl mx-auto px-5 lg:px-8 grid grid-cols-3 gap-6 text-center">
+      <div className="max-w-4xl mx-auto px-5 lg:px-8 grid grid-cols-2 gap-6 text-center">
         {stats.map((s, i) => (
           <motion.div
             key={s.label}

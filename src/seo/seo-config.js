@@ -617,7 +617,6 @@ export function getSeoForPath(pathname) {
 export function getSeoEntries() {
   return SUPPORTED_LOCALES.flatMap((locale) => [
     getSeoForPath(routePath(locale, "home")),
-    getSeoForPath(routePath(locale, "tours")),
     getSeoForPath(routePath(locale, "events")),
     getSeoForPath(routePath(locale, "collaborations")),
     getSeoForPath(routePath(locale, "africa")),
