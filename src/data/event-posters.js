@@ -14,7 +14,7 @@ export const EVENT_POSTERS = {
     src: "/media/locandine/winter-enduro-raid-2027.webp",
     width: 1080,
     height: 1350,
-    alt: "Locandina «Winter Enduro Raid» con un pilota di enduro su un sentiero di roccia tra le sughere. Dal 7 al 9 gennaio 2027, base a Padru, percorsi a margherita, circa 150 km al giorno, 90% sterrato, livello medio, 380 € a persona con due pernottamenti in mezza pensione.",
+    alt: "Locandina «Winter Enduro Raid» con un pilota di enduro su un sentiero di roccia tra le sughere. Dal 7 al 9 gennaio 2027, base a Padru, percorsi a margherita, circa 150 km al giorno, 90% sterrato, livello medio, 400 € a persona con due pernottamenti in mezza pensione e un pranzo tipico dal pastore.",
   },
   "capodanno-in-quad-nord-sardegna-2026": {
     src: "/media/locandine/capodanno-in-quad-nord-sardegna-2026.webp",

@@ -580,20 +580,21 @@
       "offroad": "90%",
       "interest": "San Teodoro, Posada, Alà dei Sardi e Buddusò",
       "startLocation": "Padru",
-      "lunchIncluded": false,
+      "lunchIncluded": true,
       "accommodation": "2 pernottamenti in mezza pensione",
       "period": "7–9 gennaio 2027",
       "startDate": "2027-01-07T00:00:00.000Z",
       "endDate": "2027-01-09T00:00:00.000Z",
-      "price": "380 € a persona",
-      "description": "Tre giorni di enduro, dal 7 al 9 gennaio 2027, con base a Padru. Percorsi a margherita: si parte dalla base e si rientra sempre a Padru, toccando San Teodoro, Posada, Alà dei Sardi e Buddusò.\nCirca 150 km al giorno, per il 90% su sterrato, a livello medio. La quota è di 380 € a persona e comprende due pernottamenti in mezza pensione.",
+      "price": "400 € a persona",
+      "description": "Tre giorni di enduro, dal 7 al 9 gennaio 2027, con base a Padru. Percorsi a margherita: si parte dalla base e si rientra sempre a Padru, toccando San Teodoro, Posada, Alà dei Sardi e Buddusò.\nCirca 150 km al giorno, per il 90% su sterrato, a livello medio. La quota è di 400 € a persona e comprende due pernottamenti in mezza pensione e un pranzo tipico dal pastore.",
       "programNote": "Ritrovo e rientro a Padru. Il programma giorno per giorno non è ancora definito: chiedi i dettagli ai recapiti dell'evento.",
       "included": [
-        "2 pernottamenti in mezza pensione"
+        "2 pernottamenti in mezza pensione",
+        "Pranzo tipico dal pastore"
       ],
       "exclusions": [
-        "Pranzi",
-        "Benzina"
+        "Benzina",
+        "Altri pranzi"
       ],
       "equipment": [
         "Abbigliamento da enduro",
