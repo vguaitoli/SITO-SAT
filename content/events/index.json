@@ -581,20 +581,27 @@
       "interest": "San Teodoro, Posada, Alà dei Sardi e Buddusò",
       "startLocation": "Padru",
       "lunchIncluded": true,
-      "accommodation": "2 pernottamenti in mezza pensione",
+      "accommodation": "Mezza pensione in agriturismi selezionati (2 pernottamenti)",
       "period": "7–9 gennaio 2027",
       "startDate": "2027-01-07T00:00:00.000Z",
       "endDate": "2027-01-09T00:00:00.000Z",
-      "price": "400 € a persona",
-      "description": "Tre giorni di enduro, dal 7 al 9 gennaio 2027, con base a Padru. Percorsi a margherita: si parte dalla base e si rientra sempre a Padru, toccando San Teodoro, Posada, Alà dei Sardi e Buddusò.\nCirca 150 km al giorno, per il 90% su sterrato, a livello medio. La quota è di 400 € a persona e comprende due pernottamenti in mezza pensione e un pranzo tipico dal pastore.",
+      "price": "400 € a persona · 430 € con assicurazione inclusa",
+      "description": "Tre giorni di enduro, dal 7 al 9 gennaio 2027, con base a Padru. Percorsi a margherita: si parte dalla base e si rientra sempre a Padru, toccando San Teodoro, Posada, Alà dei Sardi e Buddusò.\nCirca 150 km al giorno, per il 90% su sterrato, a livello medio. La quota comprende guida esperta, due pernottamenti in mezza pensione in agriturismi selezionati, autorizzazioni al transito, pranzo tipico dal pastore Ignazio e gadget Sardegna Trail Avventura.\nL'assicurazione sanitaria e annullamento viaggio è richiesta a tutti i partecipanti: se ne hai già una la quota è di 400 € a persona, da pagare in contanti; altrimenti è di 430 € con l'assicurazione inclusa, da pagare con bonifico al tour operator Airzoone.",
       "programNote": "Ritrovo e rientro a Padru. Il programma giorno per giorno non è ancora definito: chiedi i dettagli ai recapiti dell'evento.",
       "included": [
-        "2 pernottamenti in mezza pensione",
-        "Pranzo tipico dal pastore"
+        "Guida esperta",
+        "Mezza pensione in agriturismi selezionati (2 pernottamenti)",
+        "Autorizzazioni al transito",
+        "Pranzo tipico dal pastore Ignazio",
+        "Gadget Sardegna Trail Avventura"
       ],
       "exclusions": [
+        "Altri pranzi",
         "Benzina",
-        "Altri pranzi"
+        "Traghetto di andata e ritorno",
+        "Amari e digestivi",
+        "Supplemento camera singola: 30 €",
+        "Assicurazione sanitaria e annullamento viaggio: 30 € (se non ne hai già una)"
       ],
       "equipment": [
         "Abbigliamento da enduro",
