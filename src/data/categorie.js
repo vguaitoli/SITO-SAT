@@ -53,8 +53,8 @@ export const CATEGORIE = [
   {
     id: "ssv",
     nome: "SSV",
-    // Nessun tour SSV nei contenuti attuali: la categoria rimanda alla richiesta info.
-    tourType: null,
+    // Le partenze con questo tipo compaiono qui (tipo evento «SSV»).
+    tourType: "SSV",
     fotoCard: "cat-ssv",
     fotoHero: "hero-ssv-guado",
     carosello: ["cat-ssv", "carousel-ssv-1", "carousel-ssv-2", "carousel-ssv-3", "carousel-ssv-4", "carousel-ssv-5", "carousel-ssv-6", "carousel-ssv-7", "carousel-ssv-8"],
@@ -80,8 +80,8 @@ export const CATEGORIE = [
   {
     id: "4x4-experience",
     nome: "4x4 Experience",
-    // Nessun tour dedicato nei contenuti attuali: la categoria rimanda alla richiesta info.
-    tourType: null,
+    // Le partenze con questo tipo compaiono qui (tipo evento «4x4 Experience»).
+    tourType: "4x4 Experience",
     fotoCard: "4x4exp-crinale",
     fotoHero: "4x4exp-nuvole",
     carosello: ["4x4exp-crinale", "carousel-4x4exp-1", "carousel-4x4exp-2", "4x4exp-nuvole"],
@@ -94,8 +94,8 @@ export const CATEGORIE = [
   {
     id: "tour-stradali",
     nome: "Tour Stradali",
-    // Nessun tour dedicato nei contenuti attuali: la categoria rimanda alla richiesta info.
-    tourType: null,
+    // Le partenze con questo tipo compaiono qui (tipo evento «Tour Stradali»).
+    tourType: "Tour Stradali",
     // Nessuna foto reale ancora disponibile per questa categoria: fotoCard/fotoHero
     // restano null finché non verranno fornite. I componenti mostrano un
     // segnaposto grafico (icona), mai una foto non pertinente o inventata.

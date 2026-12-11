@@ -21,6 +21,9 @@ export const typeColors = {
   Quad: "#C9A227",
   "4x4": "#8B5E3C",
   "E-Bike": "#4F8A6B",
+  SSV: "#B5651D",
+  "4x4 Experience": "#8B5E3C",
+  "Tour Stradali": "#7A6A4F",
   "Su Misura": "#B08968",
 };
 
