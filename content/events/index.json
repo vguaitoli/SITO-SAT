@@ -587,7 +587,7 @@
       "endDate": "2027-01-09T00:00:00.000Z",
       "price": "400 € a persona · 430 € con assicurazione inclusa",
       "description": "Tre giorni di enduro, dal 7 al 9 gennaio 2027, con base a Padru. Percorsi a margherita: si parte dalla base e si rientra sempre a Padru, toccando San Teodoro, Posada, Alà dei Sardi e Buddusò.\nCirca 150 km al giorno, per il 90% su sterrato, a livello medio. La quota comprende guida esperta, due pernottamenti in mezza pensione in agriturismi selezionati, autorizzazioni al transito, pranzo tipico dal pastore Ignazio e gadget Sardegna Trail Avventura.\nL'assicurazione sanitaria e annullamento viaggio è richiesta a tutti i partecipanti: se ne hai già una la quota è di 400 € a persona, da pagare in contanti; altrimenti è di 430 € con l'assicurazione inclusa, da pagare con bonifico al tour operator Airzoone.",
-      "programNote": "Ritrovo e rientro a Padru. Il programma giorno per giorno non è ancora definito: chiedi i dettagli ai recapiti dell'evento.",
+      "programNote": "Ritrovo e rientro a Padru ogni giorno. Durante il tour possiamo cambiare una tratta o spostare una sosta in base a meteo, terreno e accessi: le distanze giornaliere sono indicative.",
       "included": [
         "Guida esperta",
         "Mezza pensione in agriturismi selezionati (2 pernottamenti)",
@@ -608,7 +608,21 @@
         "Pneumatici da enduro in buono stato",
         "Protezioni"
       ],
-      "sourceUrl": ""
+      "sourceUrl": "",
+      "stages": [
+        {
+          "title": "Tappa 1: Padru > Posada > Padru",
+          "description": "Ci troviamo a Padru, base del tour, e partiamo verso la costa. Il giro raggiunge Posada, borgo medievale su un’altura sopra la valle del Rio Posada, dominato dal Castello della Fava. Lungo il percorso sterrati tra macchia mediterranea e sughere. Rientro a Padru.\n"
+        },
+        {
+          "title": "Tappa 2: Padru > Alà dei Sardi > Padru",
+          "description": "Il secondo giro sale verso l’interno, fino ad Alà dei Sardi, in terra di granito e sughere. Sterrati veloci alternati a tratti più tecnici tra massi chiari, boschi e pascoli. Rientro a Padru.\n"
+        },
+        {
+          "title": "Tappa 3: Padru > Buddusò > Padru",
+          "description": "L’ultimo giro porta all’altopiano di Buddusò, tra graniti, sugherete e pascoli. A metà giornata ci fermiamo per il pranzo tipico dal pastore. Poi si rientra a Padru, dove ci salutiamo.\n"
+        }
+      ]
     }
   ]
 }
