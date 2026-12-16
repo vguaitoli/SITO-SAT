@@ -1,3 +1,4 @@
+import { tipiEvento } from "@/data/tipi-aggiuntivi";
 import React from "react";
 import { Link, useLocation, useParams, Navigate } from "react-router-dom";
 import { tinaField } from "tinacms/dist/react";
@@ -9,6 +10,7 @@ import Reveal from "@/components/Reveal";
 import Photo from "@/components/Photo";
 import PhotoRibbon from "@/components/PhotoRibbon";
 import TourCard from "@/components/TourCard.jsx";
+import DepartureCard, { isUpcomingDeparture } from "@/components/DepartureCard.jsx";
 import { typeColors } from "@/components/TourDetails.jsx";
 import { CATEGORIE, categoria } from "@/data/categorie";
 import { fotoProps } from "@/data/foto-helpers";
@@ -32,7 +34,7 @@ export default function CategoriaPage() {
   const sourceCategory = categoria(categoryId);
   const { t, href, route, localize } = useI18n();
   const c = localize(sourceCategory);
-  const { tours, rentalPage, CTA_LABELS, SITE, TOUR_GROUP } = useSiteContent();
+  const { tours, events, rentalPage, CTA_LABELS, SITE, TOUR_GROUP } = useSiteContent();
   const whatsappLink = (message) =>
     `https://wa.me/${SITE.whatsapp.numero}?text=${encodeURIComponent(message)}`;
 
@@ -40,6 +42,10 @@ export default function CategoriaPage() {
 
   const hero = fotoProps(c.fotoHero);
   const tourCategoria = c.tourType ? tours.filter((t) => t.type === c.tourType) : [];
+  const partenzeCategoria = c.tourType
+    ? events.filter((event) => tipiEvento(event).includes(c.tourType) && event.date && isUpcomingDeparture(event))
+        .sort((a, b) => (a.date || "").localeCompare(b.date || ""))
+    : [];
   const altre = localize(CATEGORIE).filter((x) => x.id !== c.id);
   const colore = typeColors[c.tourType] || "#A0612A";
   const isCourse = c.kind === "course";
@@ -151,6 +157,19 @@ export default function CategoriaPage() {
         </div>
       </section>
 
+      {partenzeCategoria.length > 0 && (
+        <section id="tour" aria-labelledby="partenze-title" className="bg-[var(--surface-light)] topo-bg py-16 lg:py-24">
+          <div className="mx-auto max-w-7xl px-5 lg:px-8">
+            <h2 id="partenze-title" className="font-heading text-4xl text-[var(--text-on-light)] lg:text-5xl">
+              {t("Prossime partenze")}: {c.nome}
+            </h2>
+            <div className="mt-8 grid items-stretch gap-6 md:grid-cols-2 xl:grid-cols-3">
+              {partenzeCategoria.map((event) => <DepartureCard key={event.slug} tour={event} />)}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Nastro fotografico a scorrimento (assente finché non ci sono foto reali) */}
       {c.carosello?.length > 0 && (
         <div className="border-y border-[var(--border-on-dark)] bg-[var(--obsidian)] py-4 mb-16 lg:mb-24">
@@ -159,7 +178,7 @@ export default function CategoriaPage() {
       )}
 
       {/* Tour reali della categoria, oppure richiesta informazioni */}
-      <section id="tour" className="bg-[var(--surface-light)] topo-bg py-24 lg:py-32">
+      {partenzeCategoria.length === 0 && <section id="tour" className="bg-[var(--surface-light)] topo-bg py-24 lg:py-32">
         <div className="mx-auto max-w-7xl px-5 lg:px-8">
           {tourCategoria.length > 0 ? (
             <>
@@ -326,7 +345,7 @@ export default function CategoriaPage() {
             </Reveal>
           )}
         </div>
-      </section>
+      </section>}
 
       {/* Informazioni reali già presenti nel sito, differenziate per tour e corsi. */}
       <section className="bg-[var(--surface-dark-alt)] py-20">
