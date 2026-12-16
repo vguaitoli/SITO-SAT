@@ -319,7 +319,27 @@ function compactDescription(value, maxLength = 158) {
   return `${shortened.slice(0, Math.max(lastSpace, 80))}…`;
 }
 
+// Eventi fuori dalla Sardegna: titolo e descrizione non possono dire «in Sardegna».
+const EVENT_SEO_OVERRIDES = {
+  "georgia-caucasus-raid-2027": {
+    it: {
+      title: "Georgia – Caucasus Raid 2027: enduro e 4x4",
+      description: "Dieci giorni in moto enduro e 4x4 in Georgia, dal 18 al 27 giugno 2027, da e per Tbilisi. Organizzato da Airzoone con Sardegna Trail Avventura.",
+    },
+    en: {
+      title: "Georgia – Caucasus Raid 2027: enduro and 4x4",
+      description: "Ten days by enduro motorcycle and 4x4 in Georgia, 18–27 June 2027, from and to Tbilisi. Organised by Airzoone with Sardegna Trail Avventura.",
+    },
+    fr: {
+      title: "Géorgie – Caucasus Raid 2027 : enduro et 4x4",
+      description: "Dix jours en moto enduro et 4x4 en Géorgie, du 18 au 27 juin 2027, au départ et à l’arrivée de Tbilissi. Organisé par Airzoone avec Sardegna Trail Avventura.",
+    },
+  },
+};
+
 function catalogSeoText(locale, item, isEvent) {
+  const override = isEvent ? EVENT_SEO_OVERRIDES[item.slug]?.[locale] : null;
+  if (override) return override;
   const title = isEvent
     ? locale === "en"
       ? `${item.name}: off-road event in Sardinia`
@@ -383,7 +403,10 @@ function tourStructuredData(locale, item, path, title, description) {
 
 function eventStructuredData(locale, item, path, description) {
   const image = catalogImage(item);
-  const numericPrice = String(item.price || "").match(/[\d.,]+/)?.[0]?.replace(",", ".");
+  // Fuori dalla Sardegna: niente regione sarda e niente offerta, perché il
+  // prezzo mostrato è la sola quota organizzativa, non il costo del viaggio.
+  const fuoriSardegna = item.slug in EVENT_SEO_OVERRIDES;
+  const numericPrice = fuoriSardegna ? undefined : String(item.price || "").match(/[\d.,]+/)?.[0]?.replace(",", ".");
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -409,8 +432,8 @@ function eventStructuredData(locale, item, path, description) {
           address: {
             "@type": "PostalAddress",
             addressLocality: item.startLocation || undefined,
-            addressRegion: "Sardegna",
-            addressCountry: "IT",
+            addressRegion: fuoriSardegna ? undefined : "Sardegna",
+            addressCountry: fuoriSardegna ? "GE" : "IT",
           },
         },
         organizer: { "@id": `${SITE_ORIGIN}/#business` },

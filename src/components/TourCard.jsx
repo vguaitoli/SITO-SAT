@@ -6,6 +6,7 @@ import { tinaField } from "tinacms/dist/react";
 import { useSiteContent } from "@/content/TinaContentProvider";
 import { useI18n } from "@/i18n/I18nProvider";
 import { ROUTE_MAPS } from "@/data/route-maps";
+import { etichettaTipo } from "@/data/tipi-aggiuntivi";
 
 export default function TourCard({ tour, color, detailPath }) {
   const { TOUR_GROUP } = useSiteContent();
@@ -32,7 +33,7 @@ export default function TourCard({ tour, color, detailPath }) {
               className="inline-block font-button text-[10px] tracking-[0.2em] uppercase text-[#1C1814] px-3 py-1.5 mb-3"
               style={{ backgroundColor: color }}
             >
-              {tour.type}
+              {etichettaTipo(tour)}
             </span>
             {/* Altezza riservata a due righe di titolo: senza, un titolo che va a
                 capo o un sottotitolo presente disallineano i dati fra schede
@@ -180,7 +181,7 @@ export default function TourCard({ tour, color, detailPath }) {
               {t("Anteprima del tour")}
             </span>
             <span className="font-button text-[10px] tracking-[0.2em] uppercase text-[#F5EBD9]" style={{ color }}>
-              {tour.type}
+              {etichettaTipo(tour)}
             </span>
           </div>
 

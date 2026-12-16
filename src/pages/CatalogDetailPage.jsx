@@ -24,8 +24,15 @@ import MobileCta from "@/components/MobileCta";
 import PageNotFound from "@/lib/PageNotFound";
 import { typeColors } from "@/components/TourDetails";
 import { HERO_IMAGES } from "@/data/hero-images";
+import { etichettaTipo } from "@/data/tipi-aggiuntivi";
 import { useSiteContent } from "@/content/TinaContentProvider";
 import { useI18n } from "@/i18n/I18nProvider";
+
+// Eventi a numero aperto: non dichiarano la forma standard del gruppo.
+const SENZA_NUMERO_PARTECIPANTI = new Set(["georgia-caucasus-raid-2027"]);
+
+// Eventi che si svolgono fuori dalla Sardegna.
+const FUORI_SARDEGNA = { "georgia-caucasus-raid-2027": "Georgia" };
 
 const FALLBACK_IMAGES = {
   Maxienduro: "/media/reali/hero-maxienduro-panorama-1800.webp",
@@ -120,7 +127,9 @@ export default function CatalogDetailPage({ kind }) {
       value: item.sterrato,
     },
     { icon: CalendarDays, label: t("Periodo"), value: item.periodo },
-    { icon: Users, label: t("Partecipanti"), value: TOUR_GROUP.label },
+    ...(SENZA_NUMERO_PARTECIPANTI.has(item.slug)
+      ? []
+      : [{ icon: Users, label: t("Partecipanti"), value: TOUR_GROUP.label }]),
   ];
 
   return (
@@ -158,7 +167,7 @@ export default function CatalogDetailPage({ kind }) {
                   className="font-button inline-flex px-3 py-1.5 text-[10px] uppercase tracking-[0.2em] text-[var(--obsidian)]"
                   style={{ backgroundColor: color }}
                 >
-                  {item.type}
+                  {etichettaTipo(item)}
                 </span>
                 <span className="font-button text-xs uppercase tracking-[0.2em] text-granite-mist/70">
                   {isEvent ? t(concluded ? "Evento concluso" : "Evento programmato") : t("Tour guidato")}
@@ -336,7 +345,8 @@ export default function CatalogDetailPage({ kind }) {
                     {t("Preparazione e sicurezza")}
                   </h2>
                   <p className="mt-4 font-body text-sm leading-relaxed text-[var(--text-on-light-muted)]">
-                    {t("Ogni tour è personalizzabile per il tuo gruppo.")} {TOUR_GROUP.sentence}
+                    {item.slug in FUORI_SARDEGNA ? "" : t("Ogni tour è personalizzabile per il tuo gruppo.")}{" "}
+                    {SENZA_NUMERO_PARTECIPANTI.has(item.slug) ? "" : TOUR_GROUP.sentence}
                   </p>
                 </div>
               </aside>
@@ -407,7 +417,7 @@ export default function CatalogDetailPage({ kind }) {
         <section className="border-t border-granite-mist/10 bg-[var(--obsidian)] pb-24 pt-4 lg:pb-32">
           <div className="mx-auto max-w-5xl px-5 text-center lg:px-8">
             <p className="font-button text-xs uppercase tracking-[0.3em]" style={{ color }}>
-              {item.type} · Sardegna
+              {etichettaTipo(item)} · {FUORI_SARDEGNA[item.slug] || "Sardegna"}
             </p>
             <h2 className="mt-5 font-heading text-4xl leading-none text-[var(--granite-mist)] sm:text-6xl">
               {t("Pronto a partire in")} {item.type}?

@@ -20,6 +20,10 @@
  * finché Tina Cloud non reindicizza il branch.
  */
 export const HERO_IMAGES = {
+  "georgia-caucasus-raid-2027": {
+    src: "/media/reali/georgia-valle-caucaso-1600.webp",
+    alt: "Strada sterrata che costeggia una valle verde del Caucaso, con un fuoristrada fermo sul bordo e un torrente più in basso",
+  },
   "wild-camp-ferragosto-2026": {
     src: "/media/reali/4x4exp-nuvole-1200.webp",
     alt: "Fuoristrada 4x4 su un crinale sopra il mare di nuvole tra le montagne della Sardegna",

@@ -440,6 +440,92 @@
       "equipment": [],
       "stages": [],
       "sourceUrl": ""
+    },
+    {
+      "name": "GEORGIA – CAUCASUS RAID 2027 – Dieci giorni di sterrato tra Tbilisi, il Tusheti e Shatili",
+      "slug": "georgia-caucasus-raid-2027",
+      "updatedAt": "2026-12-16T00:00:00.000Z",
+      "type": "Enduro",
+      "duration": "10 Giorni (7 alla guida)",
+      "distance": "Circa 1.900 km",
+      "level": "",
+      "offroad": "",
+      "interest": "Valli e villaggi di montagna del Caucaso, monasteri, siti UNESCO, Tusheti e Shatili",
+      "startLocation": "Tbilisi",
+      "lunchIncluded": false,
+      "accommodation": "Guesthouse e hotel, in camera doppia o twin",
+      "period": "18–27 giugno 2027",
+      "startDate": "2027-06-18T00:00:00.000Z",
+      "endDate": "2027-06-27T00:00:00.000Z",
+      "price": "Quota organizzativa 600 € · viaggio, noleggi e pasti esclusi",
+      "description": "Dal 18 al 27 giugno 2027, dieci giorni in Georgia con partenza e arrivo a Tbilisi, sette alla guida, in moto enduro e in 4x4 a noleggio sul posto. Circa 1.900 km, secondo il dato dichiarato dall'organizzatore.\nLa Georgia sta tra Europa e Oriente, e lo si capisce attraversandola. Al centro una pianura, ai lati le strade che salgono: a sud verso i confini con Armenia, Turchia e Azerbaigian, a nord verso le montagne del Caucaso e la Russia. Il viaggio passa la maggior parte del tempo lì: valichi, valli, torrenti, villaggi di montagna dove l'ospitalità è parte del percorso. Si visitano Tbilisi, monasteri, zone rupestri e siti patrimonio dell'UNESCO, e si mangia la cucina del posto. Con un po' di fortuna, anche latte e formaggio di malga.\nMoto e 4x4 non fanno sempre lo stesso percorso: in alcune giornate le strade si separano e ci si ritrova a pranzo o in hotel, in altre i due gruppi seguono la stessa traccia in modo indipendente. Le 4x4 portano i bagagli dei motociclisti e, all'occorrenza, le taniche di benzina.\nViaggio organizzato da Airzoone in collaborazione con Sardegna Trail Avventura. L'itinerario, la prenotazione degli alloggi e la gestione del programma sono curati da Airzoone (airzoone.com).\nLa quota organizzativa di 600 € non è il prezzo complessivo del viaggio: voli, noleggi, pernottamenti, carburante e pasti sono spese sostenute direttamente dai partecipanti. Airzoone indica un budget aggiuntivo indicativo di circa 1.800 € per la moto e circa 1.300 € per la 4x4.",
+      "programNote": "Il programma è quello dell'organizzatore: in territori rurali lavori stradali, frane e meteo possono portare a cambi di itinerario o a sistemazioni all'ultimo momento. Airzoone cura il percorso principale, le possibili deviazioni e la prenotazione degli alloggi, senza anticipare pagamenti: alloggi, pranzi e cene si pagano sul posto, di norma dividendo l'importo tra i partecipanti.\nMinimo 4 moto (passeggero non ammesso) o 4 auto con equipaggio di 2 persone. Il gruppo 4x4 deve avere almeno un GPS e un pilota che sappia usarlo. Serve il passaporto: lungo il percorso c'è un check point con controllo dei documenti.\nColazioni: negli hotel dalle 9, nelle guesthouse si può chiedere alle 8. Nelle giornate in montagna non ci sono locali: pranzo al sacco dai market, con molta acqua.\nVoli per Tbilisi con collegamenti da Malpensa, Bergamo, Bologna, Venezia, Napoli e Roma, secondo l'organizzatore.",
+      "included": [
+        "Organizzazione del viaggio",
+        "Percorso ideato da Airzoone",
+        "Prenotazione dei pernottamenti, senza anticipo di pagamento",
+        "Guida in moto e indicazioni precise per le auto"
+      ],
+      "exclusions": [
+        "Volo aereo: circa 700 € con Turkish Airlines",
+        "Taxi o minivan tra aeroporto e hotel di Tbilisi: circa 20 € da dividere",
+        "Noleggio auto: a carico di ciascun equipaggio, con cauzione; costo medio circa 500 € per vettura, da dividere tra i due occupanti (circa 250 € a testa)",
+        "Noleggio moto: a carico di ciascun pilota, con cauzione; fino a circa 600 € per 7 giorni, più 50 € di contributo per il trasporto di bagagli e carburante con le auto del gruppo",
+        "Pernottamenti: guesthouse circa 40 € a testa, hotel circa 60 € a testa (camere doppie o twin)",
+        "Carburante: circa 150 € in totale (per le auto, da dividere tra i due occupanti)",
+        "Pranzi: da 10 a 20 € al ristorante, con conto diviso tra tutti; altrimenti spesa autonoma nei market",
+        "Cene non comprese nel pernottamento: da 12 a 25 €",
+        "Assicurazione di viaggio personale, facoltativa: circa 60 €, da stipulare in Italia a proprio carico"
+      ],
+      "equipment": [
+        "Moto enduro a noleggio sul posto (un pilota per moto)",
+        "Auto 4x4 a noleggio sul posto, equipaggio di 2 persone",
+        "Per il gruppo 4x4: almeno un GPS e un pilota in grado di usarlo",
+        "Taniche per la benzina e antipioggia nello zaino"
+      ],
+      "stages": [
+        {
+          "title": "Tappa 1: Venerdì 18 giugno · Arrivo a Tbilisi",
+          "description": "Arrivo a Tbilisi. Il transfer dall'aeroporto è organizzato dall'hotel e il costo si divide tra i passeggeri (circa 10 € a testa).\nSistemazione in hotel, poi tempo libero in città e cena.\n"
+        },
+        {
+          "title": "Tappa 2: Sabato 19 giugno · Tbilisi e noleggio",
+          "description": "In mattinata taxi fino all'ufficio di noleggio, per firmare i contratti e pagare quanto richiesto. I mezzi si ritirano il giorno dopo, alla data di inizio noleggio.\nIl pomeriggio resta libero per visitare Tbilisi e fare scorta di cibo confezionato per i giorni successivi. Da ricordare: le taniche per la benzina e l'olio per le moto.\n"
+        },
+        {
+          "title": "Tappa 3: Domenica 20 giugno · Tbilisi > Borjomi > Bakuriani",
+          "description": "4x4 circa 230 km · moto circa 265 km.\nÈ la giornata più stradale del viaggio, e serve anche a prendere confidenza con i mezzi. Dopo circa 102 km (1 h 30) sosta a Uplistsikhe, tra i resti rupestri. A Gori, 13 km dopo, c'è il museo dedicato a Stalin; qui le moto fanno il pieno. Si pranza in fretta e si riparte per altri 85 km (1 h 20) fino a Borjomi, storica stazione termale, dove tutti rifanno il pieno, comprese le taniche sulle auto.\nA Borjomi moto e 4x4 si dividono. Le auto possono visitare il parco e proseguire su 45 km di asfalto fino a Bakuriani. Le moto non si fermano e possono iniziare l'off road con un percorso alternativo di circa 40 km, di media difficoltà, sempre verso Bakuriani.\n"
+        },
+        {
+          "title": "Tappa 4: Lunedì 21 giugno · Bakuriani > Vardzia > Akhalkalaki",
+          "description": "Circa 130 km.\nGiornata tra asfalto e sterrato. Dopo 5 km dall'hotel inizia la strada sterrata percorsa dai camion di una cava, che sale a un valico dove c'è un check point di polizia con controllo dei passaporti (circa 30 minuti di attesa). Si scende poi tra valli e pendii fino al lago Tabatskuri, dove finisce lo sterrato e si passa tra villaggi e campagne. Le moto fanno rifornimento; se la stazione di Vardzia è chiusa si usano le taniche.\nSosta di circa un'ora al monastero di Vardzia, scavato in un costone di roccia. Si risale poi in off road su un altopiano di coltivazioni molto estese fino ad Akhalkalaki, cittadina di confine vicina a Turchia e Armenia. Appena fuori città c'è un motel con ristorante annesso; poco prima dell'hotel c'è un distributore dove fare il pieno.\n"
+        },
+        {
+          "title": "Tappa 5: Martedì 22 giugno · Akhalkalaki > David Gareji > Sagarejo",
+          "description": "Circa 225 km.\nPochi chilometri di asfalto, poi oltre 50 km di strade bianche in campagna. Si costeggia il lago di Paravani e si arriva a Tsalka. Qui le moto hanno un tratto di qualche chilometro piuttosto impegnativo, non percorribile dalle 4x4, che seguono un altro itinerario. Siamo sotto il confine armeno, in una zona rurale dove il paesaggio cambia.\nSu asfalto si attraversa la zona industriale di Rustavi (le moto devono fare il pieno): è l'unico passaggio per arrivare al monastero di David Gareji, molto vicino al confine con l'Azerbaigian. Nei dintorni ci sono calanchi di terre colorate che meritano una breve escursione. Dopo il monastero le tracce di 4x4 ed enduro si separano di nuovo fino a Sagarejo, dove ci aspetta un hotel con cena. Prima dell'hotel tutti fanno il pieno.\n"
+        },
+        {
+          "title": "Tappa 6: Mercoledì 23 giugno · Sagarejo > Tusheti > Omalo",
+          "description": "Circa 210 km.\nLa giornata comincia con le moto in autonomia: il percorso è più tecnico e solo il primo tratto di strada bianca è in comune. Usciti dalla cittadina si sale a una chiesetta; poi le auto tornano indietro per un altro percorso, mentre le moto proseguono nei boschi, su circa 60 km di terra battuta nella riserva di Mariamjvari. Pranzo tutti insieme in un ristorante.\nIl pomeriggio si riparte per il Tusheti, ai confini con la Russia. Circa 50 km di asfalto, rifornimento ad Alaverdi, poi strada battuta fino a 2.850 m e discesa in valli circondate da montagne. Off road pietroso, non difficile ma da fare con attenzione: circa 3 ore per le auto, a passo lento per evitare le forature, circa 2 per le moto. In quota il meteo decide: possibili frane e pioggia, quindi l'antipioggia va tenuta nello zaino.\nSe la strada è libera, la meta è Omalo, previsto verso le 17:00, in una guesthouse dove si cena e si dorme due notti. Se una frana interrompe la strada si fa dietrofront e si rientra ad Akhmeta, per dormire nel primo hotel disponibile. La guesthouse di Omalo si prenota su Booking: in questo caso l'importo già versato andrebbe perso.\n"
+        },
+        {
+          "title": "Tappa 7: Giovedì 24 giugno · Omalo e le valli del Tusheti",
+          "description": "Circa 150 km. Rifornimento da taniche.\nGiornata interamente in off road, soprattutto su terra battuta e sottobosco, tra vallate e punti di risalita con vedute ampie su una natura intatta. Si scende fino alle rive dei torrenti che nascono nel Caucaso, con qualche villaggio abitato. Non ci sono ristoranti segnalati: meglio portare snack e molta acqua.\n4x4 e moto fanno lo stesso percorso, in gruppi indipendenti. Il tracciato è scorrevole e non presenta tratti particolarmente difficili; le moto potranno probabilmente affrontare qualche passaggio in più, dove la carreggiata si restringe. In montagna non esistono anelli: i percorsi sono tutti di andata e ritorno. Rientro in guesthouse a Omalo.\n"
+        },
+        {
+          "title": "Tappa 8: Venerdì 25 giugno · Omalo > Akhmeta > Shatili",
+          "description": "Circa 240 km. Rifornimento da taniche.\nSi torna per la strada dell'andata, che offre comunque un'altra guida e altre viste. Dopo 45 km di off road si prende l'asfalto, si passa da Akhmeta e si prosegue nel fondovalle. A Tianeti si rifà il pieno, poi si svolta verso la diga di Zhinvali, che ha formato un grande lago. Qui si può trovare un ristorante per pranzo.\nDopo circa 150 km di asfalto restano gli ultimi 40 km di sterrato compatto (2 ore per le auto), tra gole e torrenti, con salita a un valico a 2.650 m, fino al villaggio di Shatili. In base all'ora di arrivo si possono lasciare i bagagli e proseguire per altri 35 + 35 km di sterrato fino ad Ardoti, oppure visitare il vecchio villaggio, che ha un bar sopra un tetto dove si bevono buoni aperitivi. Cena e pernottamento in guesthouse.\n"
+        },
+        {
+          "title": "Tappa 9: Sabato 26 giugno · Shatili > Mtskheta > Tbilisi",
+          "description": "Circa 225 km. Rifornimento da taniche.\nChi non ha fatto in tempo ad andare ad Ardoti può partire presto e percorrere la tratta di 35 + 35 km. Poi da Shatili si rifanno i 45 km di strada inversa, tornando a quota 2.650 m con una guida divertente e scorrevole, e viste diverse. Raggiunto l'asfalto si va verso Tbilisi: dopo circa un'ora e mezza si arriva a Mtskheta, l'antica capitale, dove ci si può fermare a visitare e a pranzare.\nL'hotel a Tbilisi è a 25 km (35 minuti). Riconsegna di auto e moto, passeggiata in centro e ultima cena.\n"
+        },
+        {
+          "title": "Tappa 10: Domenica 27 giugno · Rientro",
+          "description": "Transfer in taxi dall'hotel all'aeroporto.\n"
+        }
+      ],
+      "sourceUrl": "https://airzoone.com/"
     }
   ]
 }
